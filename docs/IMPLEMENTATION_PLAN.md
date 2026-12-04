@@ -49,7 +49,7 @@
 | [ ] | B01 | Pure SLI/SLO engine, 4-tier burn-rate ladder, exclusions, counterfactuals & R8 72h evaluator | P0 | S01 | S02 | 90m | Lane A | | `docs/plan/backend/B01-sli-slo-engine.md` |
 | [ ] | B02 | PostgreSQL connection, Alembic migrations, AuditStore, repositories, outbox & AES-256-GCM helper | P0 | S01, H01 | none | 90m | Lane A | | `docs/plan/backend/B02-postgres-audit-outbox.md` |
 | [ ] | B03 | Pure blast-radius traversal, retry amplification & severity engine (`R3`) | P0 | S01 | none | 60m | Lane A | | `docs/plan/backend/B03-blast-radius-severity-engine.md` |
-| [ ] | B04 | Safety Chain of Responsibility, recovery ladder, Saga orchestrator & §9 State Machine (`R4`, `R11`, `R12`) | P0 | S01 | none | 90m | Lane A | | `docs/plan/backend/B04-safety-chain-ladder-state-machine.md` |
+| [~] | B04 | Safety Chain of Responsibility, recovery ladder, Saga orchestrator & §9 State Machine (`R4`, `R11`, `R12`) | P0 | S01 | none | 90m | Lane A | @rohan | `docs/plan/backend/B04-safety-chain-ladder-state-machine.md` |
 | [ ] | B05 | R16 5 external guardrails (Input/Tool/Output/Policy/Budget) & E05-A `sanitize_for_purpose` boundary | P0 | S01 | none | 75m | Lane B | | `docs/plan/backend/B05-guardrails-privacy-boundary.md` |
 | [ ] | B06 | FastAPI driving adapter: mandated GET/PATCH routes, RBAC, 5-step validator, health probes & HAProxy (`R17`) | P0 | B01, B02, B03 | none | 90m | Lane C | | `docs/plan/backend/B06-fastapi-api-rbac-haproxy.md` |
 | [x] | B07 | Real OpenTelemetry Collector contrib, Prometheus, Loki, Tempo & live query adapters (`R7`, `R9`) | P0 | S00 | S01 | 90m | Lane C | @rohan | `docs/plan/backend/B07-otel-collector-telemetry-stack.md` |
