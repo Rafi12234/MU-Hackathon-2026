@@ -66,33 +66,144 @@ class TempoTraceAdapter:
             return dict(resp.json())
 
     @staticmethod
-    def _parse_spans(payload: dict[str, Any], default_service: str) -> list[TraceSpan]:
+    def _extract_attr_dict(raw_attrs_obj: Any) -> dict[str, str]:
+        if isinstance(raw_attrs_obj, dict):
+            return {str(k): str(v) for k, v in raw_attrs_obj.items()}
+        if isinstance(raw_attrs_obj, list):
+            result: dict[str, str] = {}
+            for entry in raw_attrs_obj:
+                if not isinstance(entry, dict) or "key" not in entry:
+                    continue
+                val_obj = entry.get("value", {})
+                val = next(iter(val_obj.values()), "") if isinstance(val_obj, dict) else val_obj
+                result[str(entry["key"])] = str(val)
+            return result
+        return {}
+
+    @classmethod
+    def _parse_spans(cls, payload: dict[str, Any], default_service: str) -> list[TraceSpan]:
         spans: list[TraceSpan] = []
-        raw_spans = payload.get("spans", [])
-        for item in raw_spans:
-            raw_attrs = {str(k): str(v) for k, v in item.get("attributes", {}).items()}
-            norm_attrs = normalize_attributes(raw_attrs)
-            status_str = norm_attrs.get("http.response.status_code")
-            http_status = int(status_str) if status_str and status_str.isdigit() else None
-            start_ns = int(item.get("startTimeUnixNano", 0))
-            end_ns = int(item.get("endTimeUnixNano", start_ns))
-            spans.append(
-                TraceSpan(
-                    trace_id=str(item.get("traceId", "")),
-                    span_id=str(item.get("spanId", "")),
-                    parent_span_id=item.get("parentSpanId"),
-                    service=str(item.get("serviceName", default_service)),
-                    operation=str(item.get("name", "unknown")),
-                    kind=str(item.get("kind", "SERVER")),
-                    status_code=str(item.get("status", "UNSET")),
-                    http_status=http_status,
-                    start_time=datetime.fromtimestamp(start_ns / 1_000_000_000, tz=UTC),
-                    duration_ms=max(0.0, (end_ns - start_ns) / 1_000_000.0),
-                    request_id=norm_attrs.get("x-request-id") or norm_attrs.get("request_id"),
-                    attributes=norm_attrs,
-                    raw_attributes=raw_attrs,
+        raw_spans = payload.get("spans")
+        if isinstance(raw_spans, list):
+            for item in raw_spans:
+                raw_attrs = cls._extract_attr_dict(item.get("attributes", {}))
+                norm_attrs = normalize_attributes(raw_attrs)
+                status_str = norm_attrs.get("http.response.status_code")
+                http_status = int(status_str) if status_str and status_str.isdigit() else None
+                start_ns = int(item.get("startTimeUnixNano", 0))
+                end_ns = int(item.get("endTimeUnixNano", start_ns))
+                spans.append(
+                    TraceSpan(
+                        trace_id=str(item.get("traceId", "")),
+                        span_id=str(item.get("spanId", "")),
+                        parent_span_id=item.get("parentSpanId"),
+                        service=str(item.get("serviceName", default_service)),
+                        operation=str(item.get("name", "unknown")),
+                        kind=str(item.get("kind", "SERVER")),
+                        status_code=str(item.get("status", "UNSET")),
+                        http_status=http_status,
+                        start_time=datetime.fromtimestamp(start_ns / 1_000_000_000, tz=UTC),
+                        duration_ms=max(0.0, (end_ns - start_ns) / 1_000_000.0),
+                        request_id=norm_attrs.get("x-request-id") or norm_attrs.get("request_id"),
+                        attributes=norm_attrs,
+                        raw_attributes=raw_attrs,
+                    )
                 )
+            return spans
+
+        # Tempo /api/search response format
+        for trace_item in payload.get("traces", []):
+            trace_id = str(trace_item.get("traceID", ""))
+            root_service = str(trace_item.get("rootServiceName", default_service))
+            root_op = str(trace_item.get("rootTraceName", "unknown"))
+            span_sets = trace_item.get("spanSets") or (
+                [trace_item["spanSet"]] if isinstance(trace_item.get("spanSet"), dict) else []
             )
+            emitted = False
+            for sset in span_sets:
+                for s in sset.get("spans", []):
+                    emitted = True
+                    raw_attrs = cls._extract_attr_dict(s.get("attributes", []))
+                    norm_attrs = normalize_attributes(raw_attrs)
+                    status_str = norm_attrs.get("http.response.status_code")
+                    http_status = int(status_str) if status_str and status_str.isdigit() else None
+                    start_ns = int(s.get("startTimeUnixNano", 0))
+                    dur_ns = int(s.get("durationNanos", 0))
+                    req_id = norm_attrs.get("x-request-id") or norm_attrs.get("request_id")
+                    err_code = "ERROR" if (http_status and http_status >= 500) else "UNSET"
+                    spans.append(
+                        TraceSpan(
+                            trace_id=trace_id,
+                            span_id=str(s.get("spanID", "")),
+                            parent_span_id=None,
+                            service=str(norm_attrs.get("service.name", root_service)),
+                            operation=str(s.get("name", root_op)),
+                            kind=str(s.get("kind", "SERVER")),
+                            status_code=err_code,
+                            http_status=http_status,
+                            start_time=datetime.fromtimestamp(start_ns / 1_000_000_000, tz=UTC),
+                            duration_ms=max(0.0, dur_ns / 1_000_000.0),
+                            request_id=req_id,
+                            attributes=norm_attrs,
+                            raw_attributes=raw_attrs,
+                        )
+                    )
+            if not emitted and trace_id:
+                start_ns = int(trace_item.get("startTimeUnixNano", 0))
+                spans.append(
+                    TraceSpan(
+                        trace_id=trace_id,
+                        span_id=trace_id[:16],
+                        parent_span_id=None,
+                        service=root_service,
+                        operation=root_op,
+                        kind="SERVER",
+                        status_code="UNSET",
+                        http_status=None,
+                        start_time=datetime.fromtimestamp(start_ns / 1_000_000_000, tz=UTC),
+                        duration_ms=float(trace_item.get("durationMs", 0.0)),
+                        request_id=None,
+                        attributes={},
+                        raw_attributes={},
+                    )
+                )
+
+        # Tempo /api/traces/{id} OTLP batches format
+        for batch in payload.get("batches", []):
+            res_attrs = cls._extract_attr_dict(batch.get("resource", {}).get("attributes", []))
+            svc = res_attrs.get("service.name", default_service)
+            for scope_span in batch.get("scopeSpans", []):
+                for s in scope_span.get("spans", []):
+                    raw_attrs = cls._extract_attr_dict(s.get("attributes", []))
+                    norm_attrs = normalize_attributes(raw_attrs)
+                    status_str = norm_attrs.get("http.response.status_code")
+                    http_status = int(status_str) if status_str and status_str.isdigit() else None
+                    start_ns = int(s.get("startTimeUnixNano", 0))
+                    end_ns = int(s.get("endTimeUnixNano", start_ns))
+                    status_obj = s.get("status", {})
+                    status_code = (
+                        str(status_obj.get("code", "UNSET"))
+                        if isinstance(status_obj, dict)
+                        else str(status_obj)
+                    )
+                    req_id = norm_attrs.get("x-request-id") or norm_attrs.get("request_id")
+                    spans.append(
+                        TraceSpan(
+                            trace_id=str(s.get("traceId", "")),
+                            span_id=str(s.get("spanId", "")),
+                            parent_span_id=s.get("parentSpanId"),
+                            service=svc,
+                            operation=str(s.get("name", "unknown")),
+                            kind=str(s.get("kind", "SERVER")),
+                            status_code=status_code,
+                            http_status=http_status,
+                            start_time=datetime.fromtimestamp(start_ns / 1_000_000_000, tz=UTC),
+                            duration_ms=max(0.0, (end_ns - start_ns) / 1_000_000.0),
+                            request_id=req_id,
+                            attributes=norm_attrs,
+                            raw_attributes=raw_attrs,
+                        )
+                    )
         return spans
 
     @staticmethod
