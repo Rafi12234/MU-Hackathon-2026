@@ -46,7 +46,7 @@
 
 | Status | ID | Title | Pri | Needs | Contract | Est | Lane | Owner | Chunk file |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [ ] | B01 | Pure SLI/SLO engine, 4-tier burn-rate ladder, exclusions, counterfactuals & R8 72h evaluator | P0 | S01 | S02 | 90m | Lane A | | `docs/plan/backend/B01-sli-slo-engine.md` |
+| [~] | B01 | Pure SLI/SLO engine, 4-tier burn-rate ladder, exclusions, counterfactuals & R8 72h evaluator | P0 | S01 | S02 | 90m | Lane A | @rohan | `docs/plan/backend/B01-sli-slo-engine.md` |
 | [ ] | B02 | PostgreSQL connection, Alembic migrations, AuditStore, repositories, outbox & AES-256-GCM helper | P0 | S01, H01 | none | 90m | Lane A | | `docs/plan/backend/B02-postgres-audit-outbox.md` |
 | [x] | B03 | Pure blast-radius traversal, retry amplification & severity engine (`R3`) | P0 | S01 | none | 60m | Lane A | @rohan | `docs/plan/backend/B03-blast-radius-severity-engine.md` |
 | [x] | B04 | Safety Chain of Responsibility, recovery ladder, Saga orchestrator & §9 State Machine (`R4`, `R11`, `R12`) | P0 | S01 | none | 90m | Lane A | @rohan | `docs/plan/backend/B04-safety-chain-ladder-state-machine.md` |
