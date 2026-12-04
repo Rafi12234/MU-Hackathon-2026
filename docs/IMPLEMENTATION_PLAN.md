@@ -68,7 +68,7 @@
 
 | Status | ID | Title | Pri | Needs | Contract | Est | Lane | Owner | Chunk file |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [~] | F01a | Vite + React + TypeScript + Tailwind + shadcn/ui shell, role switcher, BST time & mock API client | P0 | S00 | S01 | 75m | Lane D | @rohan | `docs/plan/frontend/F01a-web-foundation-shell.md` |
+| [x] | F01a | Vite + React + TypeScript + Tailwind + shadcn/ui shell, role switcher, BST time & mock API client | P0 | S00 | S01 | 75m | Lane D | @rohan | `docs/plan/frontend/F01a-web-foundation-shell.md` |
 | [ ] | F01b | Apply official shadcn GitHub theme (`https://shadcnthemes.com/themes/github`) using semantic tokens | P0 | F01a | none | 30m | Lane D | | `docs/plan/frontend/F01b-shadcn-github-theme.md` |
 | [ ] | F02 | Operations Overview (SLI, counterfactuals, 4 paired burn tiers, live SLO edit) & Service Dependency Map | P0 | F01b | B01, B03, B06 | 90m | Lane D | | `docs/plan/frontend/F02-overview-and-service-map.md` |
 | [ ] | F03 | Incident Detail (attribution diff, 4 change sources, clickable PromQL/LogQL/TraceQL evidence, override/NEEDS_REVIEW) | P0 | F01b | B08, B09 | 75m | Lane D | | `docs/plan/frontend/F03-incident-detail-evidence.md` |
