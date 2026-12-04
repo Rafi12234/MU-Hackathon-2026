@@ -1,0 +1,25 @@
+# Open Questions & Decisions Log
+
+> **Purpose:** Single source of truth for all human decisions, schema/API clarifications, and organizer questions. Agents cannot see chat; an answer not recorded here does not exist.
+> **Who may edit:** Any agent or human (append new questions with next `Q-###`; mark `RESOLVED` only with explicit human/organizer answer).
+> **When to read:** Before asking any question (never ask twice) and before implementing anything referencing a `Q-###`.
+
+## Resolved Team & Architecture Decisions
+
+| ID | Date/Time (UTC+6) | Question / Decision Needed | Decision / Answer | Impacted Docs / Chunks | Status |
+| --- | --- | --- | --- | --- | --- |
+| Q-001 | 2026-12-04 16:00 | Agent count, human team size, handles, tools, and machine topology | 4 AI agents (3–4 humans) on separate machines/clones. Use `AGENTS.md` + `CLAUDE.md` (`@AGENTS.md`). Exact `@handle`s & tool names pending (`Q-009`). | `AGENTS.md`, `CLAUDE.md`, `IMPLEMENTATION_PLAN.md` | RESOLVED (handles in Q-009) |
+| Q-002 | 2026-12-04 16:00 | Official shadcn/ui theme URL for frontend | `https://shadcnthemes.com/themes/github` | `ARCHITECTURE.md`, `F01b` | RESOLVED |
+| Q-003 | 2026-12-04 16:00 | Technology stack, frontend framework, and Docker availability | Master Plan stack: Python 3.12 + FastAPI + pure Python hexagonal core + PostgreSQL + React/Vite/TypeScript/Tailwind CSS/shadcn/ui + Docker Compose (OTel Collector contrib, Prometheus, Loki, Tempo, HAProxy, Besu QBFT). Note: planner workstation has Python 3.15.2 and lacks `docker` on PATH; container/dev machines will install/run Docker & Python 3.12. | `ARCHITECTURE.md`, `S00`, `F01a`, `B07` | RESOLVED |
+| Q-004 | 2026-12-04 16:00 | Official fixtures location (`fixtures/` absent from initial repo) | Official fixtures at `https://github.com/rohan9932/pset_final/tree/main/fixtures` (contains `index.json`, `scenario-A..H.compact.json`, `corrected/`, `advanced/`, `agentic/llm-faults.json`, `make_fixtures.py`). Fetch & verify checksums/schema in `S02`. | `REQUIREMENTS.md`, `S02` | RESOLVED |
+| Q-005 | 2026-12-04 16:00 | LLM provider for R2/R15 bounded agent & secret distribution | Gemini API (`GEMINI_API_KEY` distributed via local `.env` out-of-band, never in Git or chat) + mandatory deterministic rules adapter + fault replay adapter. | `ARCHITECTURE.md`, `B08` | RESOLVED |
+| Q-006 | 2026-12-04 16:00 | DB hosting, R11 Git PR stand-in, and deployment target | Local Docker Compose: local PostgreSQL (per-agent isolated DBs), local bare Git repo + PR/CI sandbox service for R11, local workstation demonstration. | `ARCHITECTURE.md`, `S00`, `B09`, `DB_SCHEMA.md` | RESOLVED |
+| Q-007 | 2026-12-04 16:00 | Auth roles (4 vs 6), API path prefix, and P0/P1/P2 scope priority | 6 seeded roles (`sre`, `platform_engineer`, `service_owner`, `engineering_manager`, `viewer`, `security_reviewer`) with server-side RBAC; §11 endpoints mounted verbatim at `/` behind HAProxy; **P0** = R1–R17 + scenarios A–R + §19 + §15 deliverables; **P1** = E01–E05 (incl. E05-D 3 Solidity contracts); **P2** = Telegram notify-only adapter [+] + remaining 14A–14D stretch items. | `REQUIREMENTS.md`, `ARCHITECTURE.md`, `API_REFERENCE.md`, `IMPLEMENTATION_PLAN.md` | RESOLVED |
+
+## Pending Questions (Blocking Specific Work Only)
+
+| ID | Raised At | Question / Decision Needed | Options | Recommendation | Blocks | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| Q-008 | 2026-12-04 16:00 | Review and approve `docs/DB_SCHEMA.md` (`Status: DRAFT`) covering core + extension tables, global `audit_seq` vs per-stream sequence, run-scoped `request_observations` key, optimistic locking `version`, and AES-256-GCM field encryption layout. | Approve as drafted; or specify column/constraint changes | Approve `docs/DB_SCHEMA.md` as drafted so Publish B and persistence chunks (`B02`, `B06`, `B09`, `B10`, `B14`) can start immediately | `B02`, `B06`, `B09`, `B10`, `B14`, Publish B (`H01`) | OPEN — awaiting human review |
+| Q-009 | 2026-12-04 16:00 | Exact `@handle`s and coding agent tools (e.g., Antigravity, Claude Code, Cursor) for the 4 builder agents so `IMPLEMENTATION_PLAN.md` Owner column and port/DB isolation table use exact handles. | Provide 4 handles + tools; or keep Lane handles `@agent-a`..`@agent-d` until agents claim | Agents can claim directly using their `@handle` on `S00` / Wave 1 | Nothing (agents self-assign `@handle` on claim) | OPEN (non-blocking) |
+| Q-010 | 2026-12-04 16:00 | Organizer clarifications from Master Plan §11.4: (a) exact code-freeze time & whether post-freeze demo runs may record E05 receipts/E03/E04 inference, (b) Scenario O full 22-service topology source, (c) venue internet access for optional Telegram smoke (`notifications.telegram`). | Confirm with hackathon organizers at checkpoint | Keep Telegram `false` by default until `G5` passes and internet is verified; ingest Scenario O topology dynamically from `fixtures/advanced/` | `R03` (freeze), `E05-D` post-freeze policy, `P2` Telegram live smoke | OPEN (non-blocking for P0) |
