@@ -33,12 +33,12 @@ Run a real OpenTelemetry Collector (`contrib`: `otlp` + `prometheus` receivers; 
 - Every live adapter enforces query-load bounds (max time window, max series/rows, concurrency bulkhead, per-incident query budget, circuit breaker).
 
 ## Tasks
-- [ ] Write `infra/collector/otel-collector-config.yaml` with `otlp` (gRPC/HTTP) and `prometheus` receivers; `memory_limiter`, `resource`, `transform` (normalizing legacy & current Istio/OTel semconv), `batch`, and `tail_sampling` (keeping error/5xx/429/slow traces, routed by `trace_id`); exporters to Prometheus/remote-write, Loki (`otlphttp`/loki), and Tempo (`otlp`).
-- [ ] Write minimal reproducible `infra/prometheus/prometheus.yml` (enabling exemplars & remote-write receiver / out-of-order ingestion for historical fixture timestamps), `infra/loki/loki-config.yaml`, and `infra/tempo/tempo-config.yaml`.
-- [ ] Implement `app/adapters/telemetry/otel_replayer.py` with idempotent replay watermarks/dedup keys, bounded retry spool, and degraded-mode detection for Collector outage (90s), broken `traceparent`, split tail sampler, and dropped exemplars.
-- [ ] Implement `PrometheusMetricsAdapter`, `LokiLogAdapter`, and `TempoTraceAdapter` using `httpx`, persisting exact `PromQL`/`LogQL`/`TraceQL` query text in `QueryRecord`, enforcing query-rate bounds, and returning `EvidenceGap` (never silent empty success) on backend failure or missing joins.
-- [ ] Implement `app/adapters/telemetry/correlator.py` joining metrics, logs, and traces by `trace_id`, `x-request-id`, exemplars, and normalized labels, treating orphan `CLIENT` spans (missing downstream `SERVER` span) as explicit attribution evidence.
-- [ ] Write `tests/contract/test_telemetry_ports.py` verifying identical logical `EvidenceBatch` contract across both `Fixture*Adapter` (mocked/fixture) and `Live*Adapter` (mocked HTTP transport for Prom/Loki/Tempo + real Collector config validation), plus circuit-breaker opening & gap reporting.
+- [x] Write `infra/collector/otel-collector-config.yaml` with `otlp` (gRPC/HTTP) and `prometheus` receivers; `memory_limiter`, `resource`, `transform` (normalizing legacy & current Istio/OTel semconv), `batch`, and `tail_sampling` (keeping error/5xx/429/slow traces, routed by `trace_id`); exporters to Prometheus/remote-write, Loki (`otlphttp`/loki), and Tempo (`otlp`).
+- [x] Write minimal reproducible `infra/prometheus/prometheus.yml` (enabling exemplars & remote-write receiver / out-of-order ingestion for historical fixture timestamps), `infra/loki/loki-config.yaml`, and `infra/tempo/tempo-config.yaml`.
+- [x] Implement `app/adapters/telemetry/otel_replayer.py` with idempotent replay watermarks/dedup keys, bounded retry spool, and degraded-mode detection for Collector outage (90s), broken `traceparent`, split tail sampler, and dropped exemplars.
+- [x] Implement `PrometheusMetricsAdapter`, `LokiLogAdapter`, and `TempoTraceAdapter` using `httpx`, persisting exact `PromQL`/`LogQL`/`TraceQL` query text in `QueryRecord`, enforcing query-rate bounds, and returning `EvidenceGap` (never silent empty success) on backend failure or missing joins.
+- [x] Implement `app/adapters/telemetry/correlator.py` joining metrics, logs, and traces by `trace_id`, `x-request-id`, exemplars, and normalized labels, treating orphan `CLIENT` spans (missing downstream `SERVER` span) as explicit attribution evidence.
+- [x] Write `tests/contract/test_telemetry_ports.py` verifying identical logical `EvidenceBatch` contract across both `Fixture*Adapter` (mocked/fixture) and `Live*Adapter` (mocked HTTP transport for Prom/Loki/Tempo + real Collector config validation), plus circuit-breaker opening & gap reporting.
 
 ## Done when
 - `pytest tests/contract/test_telemetry_ports.py` passes `100%`
