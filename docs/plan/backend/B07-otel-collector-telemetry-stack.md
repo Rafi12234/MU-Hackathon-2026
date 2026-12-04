@@ -33,7 +33,7 @@ Run a real OpenTelemetry Collector (`contrib`: `otlp` + `prometheus` receivers; 
 - Every live adapter enforces query-load bounds (max time window, max series/rows, concurrency bulkhead, per-incident query budget, circuit breaker).
 
 ## Tasks
-- [ ] Write `infra/collector/otel-collector-config.yaml` with `otlp` (gRPC/HTTP) and `prometheus` receivers; `memory_limiter`, `resource`, `transform` (normalizing legacy & current Istio/OTel semconv), `batch`, and `tail_sampling` (keeping error/5xx/429/slow traces, routed by `trace_id`); exporters to Prometheus/remote-write, Loki (`otlphttp`/loki), and Tempo (`otlp`).
+- [x] Write `infra/collector/otel-collector-config.yaml` with `otlp` (gRPC/HTTP) and `prometheus` receivers; `memory_limiter`, `resource`, `transform` (normalizing legacy & current Istio/OTel semconv), `batch`, and `tail_sampling` (keeping error/5xx/429/slow traces, routed by `trace_id`); exporters to Prometheus/remote-write, Loki (`otlphttp`/loki), and Tempo (`otlp`).
 - [ ] Write minimal reproducible `infra/prometheus/prometheus.yml` (enabling exemplars & remote-write receiver / out-of-order ingestion for historical fixture timestamps), `infra/loki/loki-config.yaml`, and `infra/tempo/tempo-config.yaml`.
 - [ ] Implement `app/adapters/telemetry/otel_replayer.py` with idempotent replay watermarks/dedup keys, bounded retry spool, and degraded-mode detection for Collector outage (90s), broken `traceparent`, split tail sampler, and dropped exemplars.
 - [ ] Implement `PrometheusMetricsAdapter`, `LokiLogAdapter`, and `TempoTraceAdapter` using `httpx`, persisting exact `PromQL`/`LogQL`/`TraceQL` query text in `QueryRecord`, enforcing query-rate bounds, and returning `EvidenceGap` (never silent empty success) on backend failure or missing joins.
