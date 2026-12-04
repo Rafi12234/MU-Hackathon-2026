@@ -280,3 +280,127 @@ export interface NotificationDto {
   channel: string;
   created_at: string;
 }
+
+export interface ObservationsQueryParams {
+  service?: string;
+  run_id?: string;
+  window_start?: string;
+  window_end?: string;
+  kind?: "request" | "metric" | "log" | "span";
+  limit?: number;
+}
+
+export interface IncidentsQueryParams {
+  severity?: Severity;
+  status?: IncidentStatus;
+  service?: string;
+}
+
+export interface RevisionsQueryParams {
+  service?: string;
+  source?: string;
+  since?: string;
+}
+
+export interface SubmitAttributionRequestDto {
+  object_kind?: string;
+  object_name?: string;
+  field?: string;
+  previous_value?: string;
+  current_value?: string;
+  change_event?: string;
+  actor: string;
+  ruled_out?: string[];
+  action?: "decline";
+  missing_evidence?: string[];
+  question?: string;
+}
+
+export interface SubmitAttributionResponseDto {
+  incident_id: string;
+  status: "ATTRIBUTED" | "NEEDS_REVIEW";
+  decision_state: DecisionState;
+  attribution: AttributionDto | null;
+  event_id: string;
+}
+
+export interface PatchIncidentRequestDto {
+  severity?: Severity;
+  severity_reason?: string;
+  status?: "NEEDS_REVIEW" | "ATTRIBUTING" | "PLANNING";
+  reason: string;
+  actor: string;
+}
+
+export interface PlanActionInputDto {
+  ladder_level: number;
+  action: string;
+  target: string;
+  args: Record<string, unknown>;
+  idempotency_class: string;
+  reversibility: string;
+  blast_radius: string;
+  precondition_version?: string;
+}
+
+export interface CreatePlanRequestDto {
+  actions: PlanActionInputDto[];
+  actor: string;
+}
+
+export interface CreatePlanResponseDto {
+  plan_id: string;
+  incident_id: string;
+  status: string;
+  actions: PlanActionInputDto[];
+  safety_gate_results: Array<Record<string, unknown>>;
+  requires_approval: boolean;
+}
+
+export interface SubmitApprovalRequestDto {
+  plan_id: string;
+  action_id?: string;
+  decision: "approved" | "edited" | "rejected" | "escalated";
+  args_digest: string;
+  edited_actions?: PlanActionInputDto[];
+  rationale: string;
+  actor: string;
+}
+
+export interface SubmitApprovalResponseDto {
+  plan_id: string;
+  approval_state: string;
+  incident_status: IncidentStatus;
+  event_id: string;
+}
+
+export interface SubmitVerificationRequestDto {
+  cause_removed: boolean;
+  symptom_resolved: boolean;
+  hold_seconds: number;
+  coverage_pct: number;
+  before_sli: number;
+  after_sli: number;
+  actor: string;
+  note?: string;
+}
+
+export interface SubmitVerificationResponseDto {
+  incident_id: string;
+  status: "VERIFYING" | "PLANNING" | "ESCALATED";
+  cause_removed: boolean;
+  symptom_resolved: boolean;
+  metastable_storm_detected: boolean;
+  event_id: string;
+}
+
+export interface CloseIncidentRequestDto {
+  actor: string;
+  note: string;
+}
+
+export interface CloseIncidentResponseDto {
+  incident_id: string;
+  status: "RESOLVED";
+  event_id: string;
+}

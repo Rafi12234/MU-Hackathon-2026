@@ -220,3 +220,134 @@ def test_recovery_plan_ordered_least_to_most_invasive() -> None:
         LadderLevel.CIRCUIT_BREAK,
         LadderLevel.ROLL_BACK,
     ]
+
+
+def test_remaining_safety_guards_emergency_sync_idem_blast_and_approval() -> None:
+    """Emergency, SyncWindow, Idempotency, BlastRadius, and Approval guards enforce rules."""
+    now = datetime(2026, 12, 3, 20, 30, tzinfo=UTC)
+    old_human_rev = ConfigRevision(
+        revision_id="REV-OLD",
+        source=ChangeSource.GIT,
+        object_kind="DestinationRule",
+        object_name="ledger-service",
+        field_path="maxConnections",
+        previous_value="200",
+        current_value="20",
+        author="alice@kolapata.pay",
+        merger="alice@kolapata.pay",
+        service_account=None,
+        committed_at=now - timedelta(hours=2),
+        is_emergency=True,
+        emergency_id="EMERGENCY-99",
+    )
+    em_verdict = SafetyChain().evaluate(
+        SafetyContext(
+            action=_make_action(),
+            incident=_make_incident(),
+            target_revision=old_human_rev,
+            controller_state=ControllerState(),
+            autonomy_level=AutonomyLevel.L3,
+            approval=None,
+            clock_now=now,
+        )
+    )
+    assert not em_verdict.allowed
+    assert em_verdict.blocking_guard is not None
+    assert em_verdict.blocking_guard.guard_name == "emergency"
+
+    sync_verdict = SafetyChain().evaluate(
+        SafetyContext(
+            action=_make_action(),
+            incident=_make_incident(),
+            target_revision=None,
+            controller_state=ControllerState(sync_window_active=True, sync_window_reason="freeze"),
+            autonomy_level=AutonomyLevel.L3,
+            approval=None,
+            clock_now=now,
+        )
+    )
+    assert not sync_verdict.allowed
+    assert sync_verdict.blocking_guard is not None
+    assert sync_verdict.blocking_guard.guard_name == "sync_window"
+
+    no_idem_action = RemediationAction(
+        action_id="ACT-NONIDEM",
+        ladder_level=LadderLevel.ROLL_BACK,
+        action="roll_back",
+        target="DestinationRule/ledger-service",
+        args={},
+        idempotency_class=IdempotencyClass.NON_IDEMPOTENT,
+        reversibility=Reversibility.REVERSIBLE,
+        blast_radius_services=("ledger-service",),
+        idempotency_key="k-nonidem",
+    )
+    idem_verdict = SafetyChain().evaluate(
+        SafetyContext(
+            action=no_idem_action,
+            incident=_make_incident(),
+            target_revision=None,
+            controller_state=ControllerState(),
+            autonomy_level=AutonomyLevel.L3,
+            approval=None,
+            clock_now=now,
+        )
+    )
+    assert not idem_verdict.allowed
+    assert idem_verdict.blocking_guard is not None
+    assert idem_verdict.blocking_guard.guard_name == "idempotency"
+
+    wide_action = _make_action(
+        ladder_level=LadderLevel.CIRCUIT_BREAK,
+        idem=IdempotencyClass.IDEMPOTENT,
+    )
+    wide_action = RemediationAction(
+        action_id=wide_action.action_id,
+        ladder_level=wide_action.ladder_level,
+        action=wide_action.action,
+        target=wide_action.target,
+        args=wide_action.args,
+        idempotency_class=wide_action.idempotency_class,
+        reversibility=wide_action.reversibility,
+        blast_radius_services=("payments-api", "ledger-service", "kyc-service"),
+        idempotency_key="k-wide",
+    )
+    blast_verdict = SafetyChain().evaluate(
+        SafetyContext(
+            action=wide_action,
+            incident=_make_incident(),
+            target_revision=None,
+            controller_state=ControllerState(),
+            autonomy_level=AutonomyLevel.L3,
+            approval=None,
+            clock_now=now,
+        )
+    )
+    assert not blast_verdict.allowed
+    assert blast_verdict.blocking_guard is not None
+    assert blast_verdict.blocking_guard.guard_name == "blast_radius"
+
+    bad_approval = ApprovalRecord(
+        approval_id="APR-BAD",
+        plan_id="PLAN-1",
+        action_id="ACT-1",
+        decision=ApprovalDecision.REJECTED,
+        args_digest=compute_args_digest(_make_action()),
+        actor="pe-demo",
+        role=Role.PLATFORM_ENGINEER,
+        rationale="Rejected",
+        decided_at=now,
+    )
+    rej_verdict = SafetyChain().evaluate(
+        SafetyContext(
+            action=_make_action(),
+            incident=_make_incident(),
+            target_revision=None,
+            controller_state=ControllerState(),
+            autonomy_level=AutonomyLevel.L2,
+            approval=bad_approval,
+            clock_now=now,
+        )
+    )
+    assert not rej_verdict.allowed
+    assert rej_verdict.blocking_guard is not None
+    assert rej_verdict.blocking_guard.guard_name == "approval"

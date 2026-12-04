@@ -11,20 +11,23 @@ import pytest
 import yaml
 from app.adapters.telemetry import (
     CircuitBreaker,
-    EvidenceBatch,
     IncidentQueryBudget,
-    LogLine,
-    MetricSample,
-    MetricSeries,
     QueryBounds,
-    QueryRecord,
-    TraceSpan,
 )
 from app.adapters.telemetry.correlator import TelemetryCorrelator
 from app.adapters.telemetry.loki_adapter import LokiLogAdapter
 from app.adapters.telemetry.otel_replayer import OTelReplayer, normalize_attributes
 from app.adapters.telemetry.prometheus_adapter import PrometheusMetricsAdapter
 from app.adapters.telemetry.tempo_adapter import TempoTraceAdapter
+from app.core.domain.models import (
+    EvidenceBatch,
+    LogLine,
+    MetricSample,
+    MetricSeries,
+    QueryRecord,
+    TraceSpan,
+)
+from app.core.ports.telemetry import LogQuery, MetricsQuery, TraceQuery
 
 
 class _FixtureMetricsAdapter:
@@ -68,6 +71,8 @@ def test_telemetry_yaml_configs_valid() -> None:
     for proc in ("memory_limiter", "resource", "transform/semconv", "tail_sampling", "batch"):
         assert proc in collector["processors"]
     assert collector["service"]["pipelines"]["traces"]["processors"][-1] == "batch"
+    assert "prometheus" in collector["exporters"]
+    assert "prometheus" in collector["service"]["pipelines"]["metrics"]["exporters"]
 
     prom = yaml.safe_load((root / "prometheus" / "prometheus.yml").read_text())
     assert prom["storage"]["tsdb"]["out_of_order_time_window"] == "72h"
@@ -87,6 +92,25 @@ async def test_fixture_and_live_metrics_adapter_contract_parity() -> None:
     end = start + timedelta(minutes=5)
 
     def handler(request: httpx.Request) -> httpx.Response:
+        if "/api/v1/query_exemplars" in str(request.url):
+            return httpx.Response(
+                200,
+                json={
+                    "status": "success",
+                    "data": [
+                        {
+                            "seriesLabels": {"service": "payments-api"},
+                            "exemplars": [
+                                {
+                                    "labels": {"trace_id": "t-1"},
+                                    "timestamp": start.timestamp(),
+                                    "value": "5",
+                                }
+                            ],
+                        }
+                    ],
+                },
+            )
         assert "/api/v1/query_range" in str(request.url)
         return httpx.Response(
             200,
@@ -119,8 +143,13 @@ async def test_fixture_and_live_metrics_adapter_contract_parity() -> None:
     assert len(live_batch.metrics) == len(fix_batch.metrics) == 1
     assert live_batch.metrics[0].service == fix_batch.metrics[0].service == "payments-api"
     assert live_batch.queries[0].backend == "prometheus"
+    assert live_batch.metrics[0].samples[0].exemplar_trace_id == "t-1"
     assert "payments-api" in live_batch.queries[0].query_text
     assert live_batch.queries[0].clickable_url.startswith("http://prom:9090/graph?")
+    metrics_port: MetricsQuery = live
+    log_port: LogQuery = LokiLogAdapter()
+    trace_port: TraceQuery = TempoTraceAdapter()
+    assert callable(metrics_port.query) and callable(log_port.query) and callable(trace_port.query)
 
 
 @pytest.mark.asyncio

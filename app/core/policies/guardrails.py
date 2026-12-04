@@ -4,12 +4,29 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from app.core.domain.enums import AutonomyLevel
-from app.core.domain.models import TrajectoryStep
+from app.core.policies.budget_guardrail import (
+    BudgetGuardrailResult,
+    BudgetLimits,
+    check_budget_and_loop,
+)
+
+__all__ = [
+    "BudgetGuardrailResult",
+    "BudgetLimits",
+    "InputGuardrailResult",
+    "OutputGuardrailResult",
+    "PolicyGuardrailResult",
+    "ToolGuardrailResult",
+    "check_budget_and_loop",
+    "scan_untrusted_text",
+    "validate_model_output",
+    "validate_policy_boundary",
+    "validate_tool_call",
+]
 
 DEFAULT_ALLOWED_TOOLS: frozenset[str] = frozenset(
     {
@@ -75,27 +92,6 @@ class PolicyGuardrailResult:
     """Result of enforcing code-level policy isolation outside the model."""
 
     allowed: bool
-    reason: str = ""
-
-
-@dataclass(frozen=True, slots=True)
-class BudgetLimits:
-    """Configurable R16 agent investigation & action budgets."""
-
-    max_steps: int = 12
-    max_tool_calls: int = 20
-    max_tokens: int = 8000
-    max_wall_clock_seconds: float = 120.0
-    max_actions_per_hour_per_incident: int = 3
-    loop_repeat_threshold: int = 3
-
-
-@dataclass(frozen=True, slots=True)
-class BudgetGuardrailResult:
-    """Result of checking step/call/token/time/hourly-action budgets and canonical loops."""
-
-    allowed: bool
-    escalate: bool
     reason: str = ""
 
 
@@ -180,13 +176,13 @@ def validate_model_output(
                 parsed=None,
                 reason=f"Fabricated calibrated numeric '{prob_key}' is forbidden (§7/R16).",
             )
-    narrative = str(parsed.get("narrative", ""))
-    if _PROBABILITY_TEXT_RE.search(narrative):
-        return OutputGuardrailResult(
-            valid=False,
-            parsed=None,
-            reason="Fabricated probability percentage in narrative is forbidden (§7/R16).",
-        )
+    for key, val in parsed.items():
+        if isinstance(val, str) and _PROBABILITY_TEXT_RE.search(val):
+            return OutputGuardrailResult(
+                valid=False,
+                parsed=None,
+                reason=f"Fabricated probability percentage in '{key}' is forbidden (§7/R16).",
+            )
 
     # Validate cited evidence IDs and entity IDs against store
     unknown: list[str] = []
@@ -243,63 +239,3 @@ def validate_policy_boundary(
             reason="Action refused by code-enforced SafetyChain; model cannot bypass policy.",
         )
     return PolicyGuardrailResult(allowed=True)
-
-
-def check_budget_and_loop(
-    trajectory: Sequence[TrajectoryStep],
-    proposed_digest: str,
-    limits: BudgetLimits = BudgetLimits(),
-    *,
-    hour_action_count: int = 0,
-    elapsed_seconds: float = 0.0,
-) -> BudgetGuardrailResult:
-    """Enforce step/call/token/time/hourly-action budgets and canonical-digest loop stop."""
-    if len(trajectory) >= limits.max_steps:
-        return BudgetGuardrailResult(
-            allowed=False,
-            escalate=True,
-            reason=f"Step budget exceeded ({len(trajectory)} >= {limits.max_steps}).",
-        )
-    if len(trajectory) >= limits.max_tool_calls:
-        return BudgetGuardrailResult(
-            allowed=False,
-            escalate=True,
-            reason=f"Tool-call budget exceeded ({len(trajectory)} >= {limits.max_tool_calls}).",
-        )
-    total_tokens = sum(step.tokens_used for step in trajectory)
-    if total_tokens >= limits.max_tokens:
-        return BudgetGuardrailResult(
-            allowed=False,
-            escalate=True,
-            reason=f"Token budget exceeded ({total_tokens} >= {limits.max_tokens}).",
-        )
-    if elapsed_seconds > limits.max_wall_clock_seconds:
-        return BudgetGuardrailResult(
-            allowed=False,
-            escalate=True,
-            reason=(
-                f"Wall-clock budget exceeded ({elapsed_seconds:.1f}s > "
-                f"{limits.max_wall_clock_seconds:.1f}s)."
-            ),
-        )
-    if hour_action_count >= limits.max_actions_per_hour_per_incident:
-        return BudgetGuardrailResult(
-            allowed=False,
-            escalate=True,
-            reason=(
-                f"Hourly action cap exceeded ({hour_action_count} >= "
-                f"{limits.max_actions_per_hour_per_incident})."
-            ),
-        )
-
-    repeats = sum(1 for step in trajectory if step.input_digest == proposed_digest)
-    if repeats >= limits.loop_repeat_threshold:
-        return BudgetGuardrailResult(
-            allowed=False,
-            escalate=True,
-            reason=(
-                f"Loop detected: canonical digest {proposed_digest[:12]} repeated "
-                f"{repeats} times (threshold={limits.loop_repeat_threshold}); escalating."
-            ),
-        )
-    return BudgetGuardrailResult(allowed=True, escalate=False)

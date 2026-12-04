@@ -67,6 +67,41 @@ class PrometheusMetricsAdapter:
             resp.raise_for_status()
             return dict(resp.json())
 
+    async def _fetch_exemplars(
+        self, promql: str, start: datetime, end: datetime
+    ) -> dict[tuple[str, float], str]:
+        """Query /api/v1/query_exemplars and return {(service, timestamp): trace_id}."""
+        url = f"{self._base_url}/api/v1/query_exemplars"
+        params = {
+            "query": promql,
+            "start": str(start.timestamp()),
+            "end": str(end.timestamp()),
+        }
+        timeout = self._budget.bounds.timeout_seconds
+        try:
+            if self._external_client is not None:
+                resp = await self._external_client.get(url, params=params, timeout=timeout)
+            else:
+                async with httpx.AsyncClient(timeout=timeout) as client:
+                    resp = await client.get(url, params=params)
+            if resp.status_code != 200:
+                return {}
+            data = resp.json().get("data", [])
+        except (httpx.HTTPError, ValueError):
+            return {}
+
+        exemplar_map: dict[tuple[str, float], str] = {}
+        for item in data if isinstance(data, list) else []:
+            labels = item.get("seriesLabels", {})
+            svc = str(labels.get("service", ""))
+            for ex in item.get("exemplars", []):
+                ex_labels = ex.get("labels", {})
+                trace_id = ex_labels.get("trace_id") or ex_labels.get("traceID")
+                ts = ex.get("timestamp")
+                if trace_id and ts is not None:
+                    exemplar_map[(svc, float(ts))] = str(trace_id)
+        return exemplar_map
+
     async def query(
         self,
         service: str,
@@ -184,6 +219,7 @@ class PrometheusMetricsAdapter:
             )
 
         elapsed = (time.monotonic() - t0) * 1000.0
+        exemplar_map = await self._fetch_exemplars(promql, start, end)
         capped_limit = min(limit, self._budget.bounds.max_limit)
         raw_results = payload.get("data", {}).get("result", [])[:capped_limit]
         series_list: list[MetricSeries] = []
@@ -198,6 +234,8 @@ class PrometheusMetricsAdapter:
                 MetricSample(
                     timestamp=datetime.fromtimestamp(float(ts), tz=UTC),
                     value=float(val),
+                    exemplar_trace_id=exemplar_map.get((svc, float(ts)))
+                    or exemplar_map.get(("", float(ts))),
                 )
                 for ts, val in item.get("values", [])
             )

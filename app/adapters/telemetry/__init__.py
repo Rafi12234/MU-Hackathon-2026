@@ -4,99 +4,35 @@ from __future__ import annotations
 
 import asyncio
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Literal, Protocol
 
+from app.core.domain.models import (
+    EvidenceBatch,
+    EvidenceGap,
+    LogLine,
+    MetricSample,
+    MetricSeries,
+    QueryRecord,
+    TraceSpan,
+)
+from app.core.ports.telemetry import LogQuery, MetricsQuery, TraceQuery
 
-@dataclass(frozen=True, slots=True)
-class QueryRecord:
-    """Persisted record of an executed telemetry query for audit and clickable inspection."""
-
-    backend: Literal["prometheus", "loki", "tempo", "fixture"]
-    query_text: str
-    interval_start: datetime
-    interval_end: datetime
-    clickable_url: str
-    result_ids: tuple[str, ...] = ()
-    error: str | None = None
-    duration_ms: float = 0.0
-
-
-@dataclass(frozen=True, slots=True)
-class EvidenceGap:
-    """Explicitly recorded gap when telemetry is missing, degraded, or unjoinable."""
-
-    gap_type: str
-    backend: str
-    description: str
-    degraded: bool = True
-    recoverable: bool = False
-
-
-@dataclass(frozen=True, slots=True)
-class MetricSample:
-    """Single timestamped metric sample with optional exemplar trace link."""
-
-    timestamp: datetime
-    value: float
-    exemplar_trace_id: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class MetricSeries:
-    """Normalized metric series preserving both canonical and original labels."""
-
-    metric_name: str
-    service: str
-    labels: dict[str, str]
-    raw_labels: dict[str, str]
-    samples: tuple[MetricSample, ...]
-
-
-@dataclass(frozen=True, slots=True)
-class LogLine:
-    """Normalized log entry with correlation identifiers."""
-
-    timestamp: datetime
-    service: str
-    level: str
-    message: str
-    trace_id: str | None = None
-    request_id: str | None = None
-    attributes: dict[str, str] = field(default_factory=dict)
-    raw_attributes: dict[str, str] = field(default_factory=dict)
-
-
-@dataclass(frozen=True, slots=True)
-class TraceSpan:
-    """Normalized trace span supporting orphan CLIENT span detection."""
-
-    trace_id: str
-    span_id: str
-    parent_span_id: str | None
-    service: str
-    operation: str
-    kind: str  # CLIENT | SERVER | INTERNAL | PRODUCER | CONSUMER
-    status_code: str  # OK | ERROR | UNSET
-    http_status: int | None
-    start_time: datetime
-    duration_ms: float
-    request_id: str | None = None
-    attributes: dict[str, str] = field(default_factory=dict)
-    raw_attributes: dict[str, str] = field(default_factory=dict)
-
-
-@dataclass(frozen=True, slots=True)
-class EvidenceBatch:
-    """Typed telemetry query result carrying signals, query records, and explicit gaps."""
-
-    metrics: tuple[MetricSeries, ...] = ()
-    logs: tuple[LogLine, ...] = ()
-    traces: tuple[TraceSpan, ...] = ()
-    queries: tuple[QueryRecord, ...] = ()
-    gaps: tuple[EvidenceGap, ...] = ()
-    degraded: bool = False
+__all__ = [
+    "CircuitBreaker",
+    "EvidenceBatch",
+    "EvidenceGap",
+    "IncidentQueryBudget",
+    "LogLine",
+    "LogQuery",
+    "MetricSample",
+    "MetricSeries",
+    "MetricsQuery",
+    "QueryBounds",
+    "QueryRecord",
+    "TraceQuery",
+    "TraceSpan",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,49 +113,3 @@ class CircuitBreaker:
         self._failures += 1
         if self._failures >= self.failure_threshold:
             self._opened_at = time.monotonic()
-
-
-class MetricsQuery(Protocol):
-    """Port for querying metric time series."""
-
-    async def query(
-        self,
-        service: str,
-        start: datetime,
-        end: datetime,
-        *,
-        incident_id: str = "default",
-        promql_override: str | None = None,
-        limit: int = 1000,
-    ) -> EvidenceBatch: ...
-
-
-class LogQuery(Protocol):
-    """Port for querying log lines."""
-
-    async def query(
-        self,
-        service: str,
-        start: datetime,
-        end: datetime,
-        *,
-        incident_id: str = "default",
-        logql_override: str | None = None,
-        limit: int = 500,
-    ) -> EvidenceBatch: ...
-
-
-class TraceQuery(Protocol):
-    """Port for querying trace spans."""
-
-    async def query(
-        self,
-        service: str,
-        start: datetime,
-        end: datetime,
-        *,
-        incident_id: str = "default",
-        trace_id: str | None = None,
-        traceql_override: str | None = None,
-        limit: int = 200,
-    ) -> EvidenceBatch: ...

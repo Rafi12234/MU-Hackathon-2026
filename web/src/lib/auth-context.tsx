@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import type { Role } from "./contracts";
-import { apiClient, getAuthToken } from "./api-client";
+import { apiClient, getAuthToken, setAuthToken } from "./api-client";
 import { ROLE_ACTORS } from "./mock-data";
 
 export interface AuthState {
@@ -19,8 +19,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [actorId, setActorId] = useState<string>(ROLE_ACTORS.sre.actorId);
   const [permissions, setPermissions] = useState<string[]>(ROLE_ACTORS.sre.permissions);
   const [token, setToken] = useState<string | null>(() => {
+    const existing = getAuthToken();
+    if (existing) return existing;
     const initial = `mock-jwt-sre-${ROLE_ACTORS.sre.actorId}`;
-    return getAuthToken() ?? initial;
+    setAuthToken(initial);
+    return initial;
   });
   const [switching, setSwitching] = useState(false);
 

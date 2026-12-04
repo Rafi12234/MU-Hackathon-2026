@@ -50,22 +50,89 @@ def build_recovery_plan(
 
     target = f"{attribution.object_kind}/{attribution.object_name}"
     actions: list[RemediationAction] = []
+    field_lower = attribution.field.lower()
+    kind_lower = attribution.object_kind.lower()
 
-    # Step 1 (least invasive): bounded circuit-break / shed if retry storm or overload
-    cb_idem, cb_rev = classify_ladder_level(LadderLevel.CIRCUIT_BREAK)
-    actions.append(
-        RemediationAction(
-            action_id=f"{plan_id}-ACT-01",
-            ladder_level=LadderLevel.CIRCUIT_BREAK,
-            action="circuit_break",
-            target=target,
-            args={"mode": "bounded_shed", "field": attribution.field},
-            idempotency_class=cb_idem,
-            reversibility=cb_rev,
-            blast_radius_services=affected,
-            idempotency_key=f"{incident_id}:{plan_id}:circuit_break",
+    if any(k in field_lower for k in ("retry", "timeout", "backoff")):
+        lvl = LadderLevel.RETRY_WITH_BACKOFF
+        idem, rev = classify_ladder_level(lvl)
+        actions.append(
+            RemediationAction(
+                action_id=f"{plan_id}-ACT-01",
+                ladder_level=lvl,
+                action="retry_with_backoff",
+                target=target,
+                args={"field": attribution.field, "mode": "bounded_backoff"},
+                idempotency_class=idem,
+                reversibility=rev,
+                blast_radius_services=affected,
+                idempotency_key=f"{incident_id}:{plan_id}:retry_with_backoff",
+            )
         )
-    )
+    elif any(k in field_lower or k in kind_lower for k in ("cache", "secret", "cert", "token")):
+        lvl = LadderLevel.REFRESH
+        idem, rev = classify_ladder_level(lvl)
+        actions.append(
+            RemediationAction(
+                action_id=f"{plan_id}-ACT-01",
+                ladder_level=lvl,
+                action="refresh",
+                target=target,
+                args={"field": attribution.field},
+                idempotency_class=idem,
+                reversibility=rev,
+                blast_radius_services=affected,
+                idempotency_key=f"{incident_id}:{plan_id}:refresh",
+            )
+        )
+    elif any(k in field_lower or k in kind_lower for k in ("canary", "pod", "rollout")):
+        lvl = LadderLevel.QUARANTINE
+        idem, rev = classify_ladder_level(lvl)
+        actions.append(
+            RemediationAction(
+                action_id=f"{plan_id}-ACT-01",
+                ladder_level=lvl,
+                action="quarantine",
+                target=target,
+                args={"field": attribution.field, "mode": "isolate_degraded"},
+                idempotency_class=idem,
+                reversibility=rev,
+                blast_radius_services=affected,
+                idempotency_key=f"{incident_id}:{plan_id}:quarantine",
+            )
+        )
+    elif any(k in field_lower for k in ("fallback", "route", "replica", "upstream")):
+        lvl = LadderLevel.FALL_BACK
+        idem, rev = classify_ladder_level(lvl)
+        actions.append(
+            RemediationAction(
+                action_id=f"{plan_id}-ACT-01",
+                ladder_level=lvl,
+                action="fall_back",
+                target=target,
+                args={"field": attribution.field},
+                idempotency_class=idem,
+                reversibility=rev,
+                blast_radius_services=affected,
+                idempotency_key=f"{incident_id}:{plan_id}:fall_back",
+            )
+        )
+    else:
+        # Step 1 (least invasive): bounded circuit-break / shed if retry storm or overload
+        cb_idem, cb_rev = classify_ladder_level(LadderLevel.CIRCUIT_BREAK)
+        actions.append(
+            RemediationAction(
+                action_id=f"{plan_id}-ACT-01",
+                ladder_level=LadderLevel.CIRCUIT_BREAK,
+                action="circuit_break",
+                target=target,
+                args={"mode": "bounded_shed", "field": attribution.field},
+                idempotency_class=cb_idem,
+                reversibility=cb_rev,
+                blast_radius_services=affected,
+                idempotency_key=f"{incident_id}:{plan_id}:circuit_break",
+            )
+        )
 
     # Step 2: field-level rollback of attributed change
     rb_idem, rb_rev = classify_ladder_level(LadderLevel.ROLL_BACK)
