@@ -1,9 +1,8 @@
-from pathlib import Path
 import hashlib
 import json
+from pathlib import Path
 
 import pytest
-
 from scripts import fetch_fixtures as fetch
 
 
@@ -19,8 +18,10 @@ def make_tree(payload: bytes) -> dict:
 def test_verified_import(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     data = b'{"synthetic": true}\n'
     tree = make_tree(data)
+
     def fake_download(url: str, max_bytes: int) -> bytes:
         return json.dumps(tree).encode() if "/git/trees/" in url else data
+
     monkeypatch.setattr(fetch, "download", fake_download)
     out = tmp_path / "fixtures"
     assert fetch.import_fixtures(out) == 39
@@ -38,9 +39,15 @@ def test_missing_required() -> None:
         fetch.inventory(tree)
 
 
-def test_corruption_leaves_no_partial_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_corruption_leaves_no_partial_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     tree = make_tree(b"{}")
-    monkeypatch.setattr(fetch, "download", lambda url, limit: json.dumps(tree).encode() if "/git/trees/" in url else b"[]")
+
+    def fake_download(url: str, max_bytes: int) -> bytes:
+        return json.dumps(tree).encode() if "/git/trees/" in url else b"[]"
+
+    monkeypatch.setattr(fetch, "download", fake_download)
     out = tmp_path / "fixtures"
     with pytest.raises(ValueError, match="digest mismatch"):
         fetch.import_fixtures(out)
