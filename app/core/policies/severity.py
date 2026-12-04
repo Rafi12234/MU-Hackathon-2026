@@ -51,9 +51,15 @@ def assign_severity(
     )
 
     if firing_tiers and on_edge_path:
+        tier_sev = {1: Severity.SEV_1, 2: Severity.SEV_1, 3: Severity.SEV_2, 4: Severity.SEV_3}
+        rank = {Severity.SEV_1: 1, Severity.SEV_2: 2, Severity.SEV_3: 3}
+        worst_sev = min(
+            (tier_sev.get(t.tier, Severity.SEV_1) for t in firing_tiers),
+            key=lambda s: rank.get(s, 99),
+        )
         tier_names = ", ".join(f"Tier {t.tier} ({t.name})" for t in firing_tiers)
         return (
-            Severity.SEV_1,
+            worst_sev,
             f"Edge SLO burn-rate threshold crossed on {tier_names}.",
         )
 

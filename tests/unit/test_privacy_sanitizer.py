@@ -62,3 +62,12 @@ def test_raw_logs_blocked_externally_while_telemetry_and_pseudonym_preserved() -
     assert ok.data["merchant_id"].startswith("merch_")
     assert "extra_internal_note" not in ok.data
     assert "extra_internal_note" in ok.redacted_fields
+
+    denied_role = sanitize_for_purpose(
+        {"incident_id": "INC-1"},
+        Role.VIEWER,
+        "audit_export",
+        "export",
+    )
+    assert isinstance(denied_role, Denied)
+    assert denied_role.rule_triggered == "ROLE_EGRESS_FORBIDDEN"

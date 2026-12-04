@@ -73,6 +73,9 @@ processors:
     timeout: 2s
 
 exporters:
+  prometheus:
+    endpoint: 0.0.0.0:8889
+
   prometheusremotewrite:
     endpoint: http://metrics:9090/api/v1/write
     resource_to_telemetry_conversion:
@@ -96,7 +99,7 @@ service:
     metrics:
       receivers: [otlp, prometheus]
       processors: [memory_limiter, resource, transform/semconv, batch]
-      exporters: [prometheusremotewrite]
+      exporters: [prometheusremotewrite, prometheus]
     logs:
       receivers: [otlp]
       processors: [memory_limiter, resource, transform/semconv, batch]

@@ -89,3 +89,15 @@ def test_saga_reverse_compensations_and_flux_10m_prediction() -> None:
     flux_pred = predict_sync_regression("flux", now, via_git_pr=False)
     assert flux_pred.silent_regression_risk is True
     assert flux_pred.predicted_revert_at == now + timedelta(minutes=10)
+
+    # Hold window takes precedence over Case M metastable check
+    held_storm = verify_recovery(
+        before_sli=Decimal("0.850"),
+        after_sli=Decimal("0.860"),
+        cause_removed=True,
+        hold_seconds=30,
+        coverage_pct=Decimal("0.99"),
+        retry_amplification=Decimal("2.5"),
+    )
+    assert held_storm.next_status == IncidentStatus.VERIFYING
+    assert held_storm.metastable_storm_detected is False

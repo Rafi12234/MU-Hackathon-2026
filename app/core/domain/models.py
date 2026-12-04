@@ -5,21 +5,25 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta, timezone
-from decimal import Decimal
-from typing import Any
 
-from app.core.domain.enums import (
-    ApprovalDecision,
-    AutonomyLevel,
-    BudgetingStrategy,
-    ChangeSource,
-    DecisionState,
-    IdempotencyClass,
-    IncidentStatus,
-    LadderLevel,
-    Reversibility,
-    Role,
-    Severity,
+from app.core.domain.enums import ChangeSource
+from app.core.domain.incident_models import (
+    ApprovalRecord,
+    Attribution,
+    BlastRadius,
+    Incident,
+    OperatorCorrection,
+    RemediationAction,
+    RemediationPlan,
+    TrajectoryStep,
+    VerificationRecord,
+)
+from app.core.domain.slo_models import (
+    BurnTierConfig,
+    ExclusionRule,
+    SLOConfig,
+    SLOResult,
+    TierEvaluation,
 )
 
 BST_TZ = timezone(timedelta(hours=6), name="BST")
@@ -196,215 +200,30 @@ class ConfigRevision:
     self_heal_managed: bool = False
 
 
-@dataclass(frozen=True, slots=True)
-class ExclusionRule:
-    """Configurable SLI exclusion rule with human-readable explanation."""
-
-    id: str
-    description: str
-    field: str
-    operator: str
-    value: str | bool
-    enabled: bool = True
-
-
-@dataclass(frozen=True, slots=True)
-class BurnTierConfig:
-    """Single paired multi-window burn-rate tier definition."""
-
-    tier: int
-    name: str
-    long_window_minutes: int
-    short_window_minutes: int
-    burn_rate_threshold: Decimal
-    severity_hint: Severity
-
-
-@dataclass(frozen=True, slots=True)
-class SLOConfig:
-    """Service SLO configuration externalized from code."""
-
-    id: str
-    service: str
-    objective: Decimal
-    window_days: int
-    budgeting_strategy: BudgetingStrategy
-    burn_tiers: tuple[BurnTierConfig, ...]
-    exclusions: tuple[ExclusionRule, ...]
-    latency_target_ms: int = 500
-    low_traffic_min_requests: int = 100
-    version: int = 1
-
-
-@dataclass(frozen=True, slots=True)
-class TierEvaluation:
-    """Visible decision for one paired burn-rate tier."""
-
-    tier: int
-    name: str
-    long_burn_rate: Decimal
-    short_burn_rate: Decimal
-    threshold: Decimal
-    firing: bool
-
-
-@dataclass(frozen=True, slots=True)
-class SLOResult:
-    """Honest SLI/SLO evaluation output with exclusions, counterfactuals, and burn tiers."""
-
-    service: str
-    numerator_success: int
-    denominator_eligible: int
-    raw_total: int
-    sli_value: Decimal
-    error_budget_remaining: Decimal
-    error_budget_consumed: Decimal
-    excluded_counts: dict[str, int]
-    counterfactual_sli: dict[str, Decimal]
-    tier_evaluations: tuple[TierEvaluation, ...]
-    coverage: Decimal
-    low_traffic_triggered: bool
-    evaluated_at: datetime
-    config_version: int
-
-
-@dataclass(frozen=True, slots=True)
-class Attribution:
-    """Evidence-backed root cause attribution record."""
-
-    object_kind: str
-    object_name: str
-    field: str
-    previous_value: str
-    current_value: str
-    change_event: str
-    actor: str
-    ruled_out: tuple[str, ...] = ()
-    evidence_ids: tuple[str, ...] = ()
-    missing_evidence: tuple[str, ...] = ()
-    needs_review: bool = False
-
-
-@dataclass(frozen=True, slots=True)
-class BlastRadius:
-    """Directed blast-radius and retry-amplification computation (R3)."""
-
-    affected_services: tuple[str, ...]
-    affected_routes: tuple[str, ...]
-    affected_journeys: tuple[str, ...]
-    user_visible_errors: int
-    internal_failed_attempts: int
-    attempts_per_failed_request: Decimal
-    load_amplification: Decimal
-    severity: Severity
-    severity_reason: str
-
-
-@dataclass(frozen=True, slots=True)
-class RemediationAction:
-    """Single typed action on the ordered recovery ladder."""
-
-    action_id: str
-    ladder_level: LadderLevel
-    action: str
-    target: str
-    args: dict[str, Any]
-    idempotency_class: IdempotencyClass
-    reversibility: Reversibility
-    blast_radius_services: tuple[str, ...]
-    precondition_version: int | None = None
-    idempotency_key: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class RemediationPlan:
-    """Ordered remediation plan proposed for an incident."""
-
-    plan_id: str
-    incident_id: str
-    actions: tuple[RemediationAction, ...]
-    requires_approval: bool
-    status: str
-    created_at: datetime
-
-
-@dataclass(frozen=True, slots=True)
-class ApprovalRecord:
-    """Human approval/edit/reject/escalate decision bound to exact args digest."""
-
-    approval_id: str
-    plan_id: str
-    action_id: str | None
-    decision: ApprovalDecision
-    args_digest: str
-    actor: str
-    role: Role
-    rationale: str
-    decided_at: datetime
-
-
-@dataclass(frozen=True, slots=True)
-class VerificationRecord:
-    """Independent cause_removed vs symptom_resolved verification record (R12)."""
-
-    verification_id: str
-    incident_id: str
-    cause_removed: bool
-    symptom_resolved: bool
-    hold_seconds: int
-    coverage_pct: Decimal
-    before_sli: Decimal
-    after_sli: Decimal
-    metastable_storm_detected: bool
-    verified_at: datetime
-    actor: str
-
-
-@dataclass(frozen=True, slots=True)
-class TrajectoryStep:
-    """Single recorded step in the bounded agent loop (R15)."""
-
-    step_index: int
-    input_digest: str
-    reasoning_summary: str
-    tool_name: str
-    tool_args: dict[str, Any]
-    tool_result_summary: str
-    guard_decisions: tuple[str, ...]
-    duration_ms: float
-    tokens_used: int
-    model_version: str
-
-
-@dataclass(frozen=True, slots=True)
-class OperatorCorrection:
-    """Stored human correction reused for calibration and future attribution (R14)."""
-
-    correction_id: str
-    incident_id: str
-    previous_object: str
-    corrected_object: str
-    actor: str
-    rationale: str
-    recorded_at: datetime
-
-
-@dataclass(frozen=True, slots=True)
-class Incident:
-    """Core Incident aggregate with separate processing status and decision state."""
-
-    id: str
-    service: str
-    summary: str
-    severity: Severity
-    severity_reason: str
-    status: IncidentStatus
-    decision_state: DecisionState
-    autonomy_level: AutonomyLevel
-    error_budget_consumed: Decimal
-    error_budget_remaining: Decimal
-    version: int
-    created_at: datetime
-    updated_at: datetime
-    attribution: Attribution | None = None
-    blast_radius: BlastRadius | None = None
+__all__ = [
+    "ApprovalRecord",
+    "Attribution",
+    "BlastRadius",
+    "BurnTierConfig",
+    "ConfigRevision",
+    "EvidenceBatch",
+    "EvidenceGap",
+    "ExclusionRule",
+    "Incident",
+    "LogLine",
+    "MetricSample",
+    "MetricSeries",
+    "OperatorCorrection",
+    "QueryRecord",
+    "RemediationAction",
+    "RemediationPlan",
+    "RequestObservation",
+    "SLOConfig",
+    "SLOResult",
+    "ServiceNode",
+    "TierEvaluation",
+    "TraceSpan",
+    "TrajectoryStep",
+    "VerificationRecord",
+    "require_finite",
+]

@@ -56,6 +56,21 @@ def verify_recovery(
             ),
         )
 
+    if not hold_satisfied or not coverage_satisfied:
+        return VerificationOutcome(
+            cause_removed=cause_removed,
+            symptom_resolved=False,
+            hold_satisfied=hold_satisfied,
+            coverage_satisfied=coverage_satisfied,
+            metastable_storm_detected=False,
+            proposed_next_step=None,
+            next_status=IncidentStatus.VERIFYING,
+            reason=(
+                f"Verification hold/coverage incomplete (hold={hold_seconds}/{min_hold_seconds}s, "
+                f"coverage={coverage_pct}/{min_coverage_pct})."
+            ),
+        )
+
     # Case M: cause removed, but retry storm keeps symptom_resolved=False
     if cause_removed and not symptom_resolved and retry_amplification > Decimal("1.0"):
         if replan_count >= max_replans:
@@ -80,21 +95,6 @@ def verify_recovery(
             reason=(
                 f"Metastable retry storm detected (amplification={retry_amplification}x): "
                 "cause is removed but symptom persists; propose held load-shedding step."
-            ),
-        )
-
-    if not hold_satisfied or not coverage_satisfied:
-        return VerificationOutcome(
-            cause_removed=cause_removed,
-            symptom_resolved=False,
-            hold_satisfied=hold_satisfied,
-            coverage_satisfied=coverage_satisfied,
-            metastable_storm_detected=False,
-            proposed_next_step=None,
-            next_status=IncidentStatus.VERIFYING,
-            reason=(
-                f"Verification hold/coverage incomplete (hold={hold_seconds}/{min_hold_seconds}s, "
-                f"coverage={coverage_pct}/{min_coverage_pct})."
             ),
         )
 

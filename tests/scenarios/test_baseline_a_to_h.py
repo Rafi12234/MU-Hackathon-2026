@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import timedelta
 from decimal import Decimal
 
+import pytest
 from app.adapters.fixtures import ScenarioBundle
 from app.core.domain.enums import (
     AutonomyLevel,
@@ -112,6 +114,46 @@ def test_scenario_e_f_g_h_invariants(
     """Verify E (SEV-2 pod), F (human recency), G (self-heal conflict), and H (closure guard)."""
     bundle_f = load_corrected_scenario("F", "spec-f")
     assert len(bundle_f.revisions) >= 1
+    human_rev = bundle_f.revisions[0]
+    inc_f = Incident(
+        id="INC-F",
+        service="ledger-service",
+        summary="Human recency test",
+        severity=Severity.SEV_1,
+        severity_reason="Tier 1",
+        status=IncidentStatus.PLANNING,
+        decision_state=DecisionState.CONFIRMED,
+        autonomy_level=AutonomyLevel.L3,
+        error_budget_consumed=Decimal("0"),
+        error_budget_remaining=Decimal("1"),
+        version=1,
+        created_at=bundle_f.window_start,
+        updated_at=bundle_f.window_start,
+    )
+    act_f = RemediationAction(
+        action_id="ACT-F",
+        ladder_level=LadderLevel.ROLL_BACK,
+        action="roll_back",
+        target="DestinationRule/ledger-service",
+        args={},
+        idempotency_class=IdempotencyClass.NON_IDEMPOTENT,
+        reversibility=Reversibility.PARTIALLY_REVERSIBLE,
+        blast_radius_services=("ledger-service",),
+    )
+    verdict_f = SafetyChain().evaluate(
+        SafetyContext(
+            action=act_f,
+            incident=inc_f,
+            target_revision=human_rev,
+            controller_state=ControllerState(),
+            autonomy_level=AutonomyLevel.L3,
+            approval=None,
+            clock_now=human_rev.committed_at + timedelta(minutes=10),
+        )
+    )
+    assert not verdict_f.allowed
+    assert verdict_f.blocking_guard is not None
+    assert verdict_f.blocking_guard.code == ErrorCode.RECENT_HUMAN_CHANGE
 
     # Case E: 1/6 crashed pod -> SEV-2 naming exact pod
     sev_e, reason_e = assign_severity(
@@ -165,13 +207,23 @@ def test_scenario_e_f_g_h_invariants(
     assert verdict.blocking_guard is not None
     assert verdict.blocking_guard.code == ErrorCode.SELF_HEAL_CONFLICT
 
-    # Case H: Escalation path legal from EXECUTING
+    # Case H: Escalation path legal from EXECUTING + VERIFICATION_REQUIRED closure guard
     esc = IncidentStateMachine.transition(
         replace(inc, status=IncidentStatus.EXECUTING),
         IncidentStatus.ESCALATED,
         TransitionContext(actor="sre-demo", reason="Downstream completely down"),
     )
     assert esc.new_status == IncidentStatus.ESCALATED
+    with pytest.raises(Exception) as exc_info:
+        IncidentStateMachine.transition(
+            replace(inc, status=IncidentStatus.VERIFYING),
+            IncidentStatus.RESOLVED,
+            TransitionContext(
+                actor="sre-demo", reason="Close without verification", has_verification=False
+            ),
+        )
+    err_str = str(exc_info.value)
+    assert "VERIFICATION_REQUIRED" in err_str or "verification" in err_str.lower()
 
 
 def test_shuffled_and_renamed_ids_invariance(

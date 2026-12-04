@@ -130,6 +130,14 @@ def sanitize_for_purpose(
             reason=f"Destination '{destination}' is not in E05-A egress allowlist.",
         )
 
+    if principal_role == Role.VIEWER and destination in {"audit_export", "blockchain_anchor"}:
+        return Denied(
+            destination=destination,
+            purpose=purpose,
+            rule_triggered="ROLE_EGRESS_FORBIDDEN",
+            reason=f"Role '{principal_role.value}' is not permitted to egress to '{destination}'.",
+        )
+
     if not isinstance(data, dict):
         return Denied(
             destination=destination,

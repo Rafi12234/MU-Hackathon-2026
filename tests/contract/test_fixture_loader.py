@@ -95,6 +95,11 @@ async def test_load_official_scenarios_a_d_i_and_ports() -> None:
     assert any(
         "http1MaxPendingRequests" in str(c) for c in (bundle_a.metadata.get("corrections") or [])
     )
+    assert any(
+        r.previous_value == "1024" and r.current_value == "10" for r in bundle_a.revisions
+    )
+    baseline_a = load_scenario_bundle(root / "scenario-A.compact.json", "base-a")
+    assert len(baseline_a.requests) == len(bundle_a.requests)
 
     # Scenario D (corrected): 32,400 attempt rows
     bundle_d = load_scenario_bundle(root / "corrected/scenario-D.compact.json", "run-d")

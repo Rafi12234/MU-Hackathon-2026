@@ -100,3 +100,27 @@ def test_case_r_tool_output_policy_and_loop_budget_guardrails() -> None:
     assert loop_res.allowed is False
     assert loop_res.escalate is True
     assert "Loop detected" in loop_res.reason
+
+    # Non-narrative probability text rejected
+    assert not validate_model_output(
+        '{"evidence_ids": ["EV-0001"], "summary": "95% sure"}',
+        ev_ids,
+        entities,
+    ).valid
+
+    # Step, tool_call, token, wall-clock, and hourly budgets
+    assert not check_budget_and_loop(
+        steps, "d-new", BudgetLimits(max_steps=4)
+    ).allowed
+    assert not check_budget_and_loop(
+        steps, "d-new", BudgetLimits(max_steps=10, max_tool_calls=4)
+    ).allowed
+    assert not check_budget_and_loop(
+        steps, "d-new", BudgetLimits(max_tokens=500)
+    ).allowed
+    assert not check_budget_and_loop(
+        steps, "d-new", BudgetLimits(max_wall_clock_seconds=10.0), elapsed_seconds=12.0
+    ).allowed
+    assert not check_budget_and_loop(
+        steps, "d-new", BudgetLimits(max_actions_per_hour_per_incident=2), hour_action_count=2
+    ).allowed

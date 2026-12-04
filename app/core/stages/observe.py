@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import itertools
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -26,27 +25,34 @@ from app.core.policies.exclusions import (
     apply_exclusions,
     build_specs_from_config,
 )
+from app.core.stages.observe_72h import (
+    Counter72hResult,
+    CounterPoint,
+    counter_points_from_metrics,
+    evaluate_72h_counters,
+)
+from app.core.stages.observe_helpers import (
+    compute_error_budget as _compute_error_budget,
+)
+from app.core.stages.observe_helpers import (
+    compute_metrics_slo_inputs as _compute_metrics_slo_inputs,
+)
+from app.core.stages.observe_helpers import (
+    compute_route_and_merchant_health as _compute_route_and_merchant_health,
+)
+from app.core.stages.observe_helpers import (
+    dedup_customer_requests as _dedup_customer_requests,
+)
 
-
-@dataclass(frozen=True, slots=True)
-class CounterPoint:
-    """Single 1-minute cumulative counter sample for R8 72h evaluation."""
-
-    timestamp: datetime
-    total_counter: int
-    failed_counter: int
-    p99_latency_ms: Decimal | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class Counter72hResult:
-    """Reset-aware 72h counter evaluation with scrape-gap detection."""
-
-    slices: tuple[WindowSlice, ...]
-    resets_detected: int
-    scrape_gaps: tuple[datetime, ...]
-    no_data_gap_alert: bool
-    coverage: Decimal
+__all__ = [
+    "Counter72hResult",
+    "CounterPoint",
+    "ObserveStageOutput",
+    "evaluate_72h_counters",
+    "evaluate_from_metrics",
+    "evaluate_from_requests",
+    "evaluate_observe_stage",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,90 +76,6 @@ class ObserveStageOutput:
     resets_detected: int = 0
 
 
-def _p99(values: Sequence[float]) -> Decimal:
-    if not values:
-        return Decimal("0")
-    ordered = sorted(values)
-    idx = min(len(ordered) - 1, max(0, round(0.99 * (len(ordered) - 1))))
-    return Decimal(str(round(ordered[idx], 3)))
-
-
-def _dedup_customer_requests(
-    eligible: Sequence[RequestObservation],
-) -> tuple[int, int]:
-    """Deduplicate by request_id before counting edge success/eligible (R1)."""
-    if not eligible:
-        return 0, 0
-    by_req: dict[str, list[RequestObservation]] = {}
-    for obs in eligible:
-        by_req.setdefault(obs.request_id, []).append(obs)
-    total = len(by_req)
-    success = sum(
-        1
-        for group in by_req.values()
-        if any(o.status_code < 500 and o.outcome == "success" for o in group)
-    )
-    return success, total
-
-
-def evaluate_72h_counters(
-    points: Sequence[CounterPoint],
-    *,
-    expected_interval_seconds: int = 60,
-    expected_total_intervals: int = 4320,
-) -> Counter72hResult:
-    """Compute reset-aware deltas and detect scrape gaps across 1-minute counters (R8)."""
-    if len(points) < 2:
-        return Counter72hResult(
-            slices=(),
-            resets_detected=0,
-            scrape_gaps=(),
-            no_data_gap_alert=len(points) == 0,
-            coverage=Decimal("0"),
-        )
-
-    ordered = sorted(points, key=lambda p: p.timestamp)
-    slices: list[WindowSlice] = []
-    resets = 0
-    gaps: list[datetime] = []
-
-    for prev, curr in itertools.pairwise(ordered):
-        delta_sec = int((curr.timestamp - prev.timestamp).total_seconds())
-        if delta_sec > expected_interval_seconds:
-            gaps.append(prev.timestamp + timedelta(seconds=expected_interval_seconds))
-            continue
-
-        if curr.total_counter < prev.total_counter or curr.failed_counter < prev.failed_counter:
-            resets += 1
-            d_total = max(0, curr.total_counter)
-            d_fail = max(0, curr.failed_counter)
-        else:
-            d_total = curr.total_counter - prev.total_counter
-            d_fail = curr.failed_counter - prev.failed_counter
-
-        slices.append(
-            WindowSlice(
-                start=prev.timestamp,
-                end=curr.timestamp,
-                eligible=d_total,
-                failed=min(d_total, d_fail),
-                p99_latency_ms=curr.p99_latency_ms,
-            )
-        )
-
-    coverage = min(
-        Decimal("1"),
-        Decimal(len(slices)) / Decimal(max(1, expected_total_intervals)),
-    )
-    return Counter72hResult(
-        slices=tuple(slices),
-        resets_detected=resets,
-        scrape_gaps=tuple(gaps),
-        no_data_gap_alert=bool(gaps),
-        coverage=coverage,
-    )
-
-
 def evaluate_from_requests(
     requests: Sequence[RequestObservation],
     slo_config: SLOConfig,
@@ -166,20 +88,25 @@ def evaluate_from_requests(
     """Compute honest SLI, exclusions, counterfactuals, 4-tier ladder, and R8 SLIs."""
     svc = slo_config.service
     if not on_edge_path:
+        raw_failed = sum(1 for r in requests if r.status_code >= 500 or r.outcome != "success")
+        raw_err = Decimal(raw_failed) / Decimal(len(requests)) if requests else None
+        lat_p99, lat_sli, merch_sli = _compute_route_and_merchant_health(
+            requests, slo_config.latency_target_ms
+        )
         return ObserveStageOutput(
             service=svc,
             on_edge_path=False,
             edge_sli=None,
-            raw_error_rate=None,
+            raw_error_rate=raw_err,
             eligible_error_rate=None,
             sli_unknown=False,
             low_traffic_triggered=False,
             slo_result=None,
             exclusions=None,
             burn_ladder=None,
-            latency_p99_by_route={},
-            latency_sli=None,
-            per_merchant_sli={},
+            latency_p99_by_route=lat_p99,
+            latency_sli=lat_sli,
+            per_merchant_sli=merch_sli,
             no_data_gap_alert=False,
         )
 
@@ -216,7 +143,6 @@ def evaluate_from_requests(
     eligible_error_rate = Decimal(failed_eligible) / Decimal(eligible_count)
     low_traffic = eligible_count < slo_config.low_traffic_min_requests
 
-    # Bucket eligible observations into 1-minute slices for paired burn-rate evaluation
     by_min: dict[datetime, list[RequestObservation]] = {}
     for obs in excl.eligible:
         bucket = obs.timestamp.replace(second=0, microsecond=0)
@@ -232,39 +158,15 @@ def evaluate_from_requests(
     ]
 
     ladder = evaluate_burn_ladder(
-        slices,
-        slo_config,
-        now,
-        assume_clean_prior_rps=assume_clean_prior_rps,
+        slices, slo_config, now, assume_clean_prior_rps=assume_clean_prior_rps
+    )
+    budget_consumed_frac, budget_remaining_frac = _compute_error_budget(
+        failed_eligible, slo_config.objective, rolling_window_requests
+    )
+    latency_p99_by_route, latency_sli, per_merchant_sli = _compute_route_and_merchant_health(
+        excl.eligible, slo_config.latency_target_ms
     )
 
-    allowed_fraction = Decimal("1") - slo_config.objective
-    budget_allowance = Decimal(rolling_window_requests) * allowed_fraction
-    budget_consumed_frac = (
-        Decimal(failed_eligible) / budget_allowance if budget_allowance > 0 else Decimal("0")
-    )
-    budget_remaining_frac = max(Decimal("0"), Decimal("1") - budget_consumed_frac)
-
-    # Route p99 latency & latency SLI
-    lat_by_route: dict[str, list[float]] = {}
-    merchants: dict[str, list[RequestObservation]] = {}
-    within_latency = 0
-    for obs in excl.eligible:
-        lat_by_route.setdefault(obs.route, []).append(obs.latency_ms)
-        if obs.latency_ms <= slo_config.latency_target_ms:
-            within_latency += 1
-        if obs.merchant_id:
-            merchants.setdefault(obs.merchant_id, []).append(obs)
-
-    latency_p99_by_route = {r: _p99(vals) for r, vals in lat_by_route.items()}
-    latency_sli = Decimal(within_latency) / Decimal(len(excl.eligible))
-    per_merchant_sli: dict[str, Decimal] = {}
-    for mid, m_obs in merchants.items():
-        m_succ, m_tot = _dedup_customer_requests(m_obs)
-        if m_tot > 0:
-            per_merchant_sli[mid] = Decimal(m_succ) / Decimal(m_tot)
-
-    coverage = ladder.coverage_by_tier.get(1, Decimal("0"))
     slo_result = SLOResult(
         service=svc,
         numerator_success=success,
@@ -276,12 +178,11 @@ def evaluate_from_requests(
         excluded_counts=excl.removed_counts_by_rule,
         counterfactual_sli=excl.counterfactual_sli,
         tier_evaluations=ladder.tier_evaluations,
-        coverage=coverage,
+        coverage=ladder.coverage_by_tier.get(1, Decimal("0")),
         low_traffic_triggered=low_traffic,
         evaluated_at=now,
         config_version=slo_config.version,
     )
-
     return ObserveStageOutput(
         service=svc,
         on_edge_path=True,
@@ -306,78 +207,38 @@ def evaluate_from_metrics(
     *,
     on_edge_path: bool = True,
     now: datetime,
+    rolling_window_requests: int = 259_200_000,
+    resets_detected: int = 0,
+    no_data_gap_alert: bool = False,
 ) -> ObserveStageOutput:
-    """Compute SLI and 4-tier burn ladder from MetricSeries counters (R1, R8)."""
+    """Compute ObserveStageOutput from Prometheus MetricSeries when request logs are absent."""
     svc = slo_config.service
     if not on_edge_path:
         return evaluate_from_requests((), slo_config, on_edge_path=False, now=now)
 
-    total_eligible = 0
-    total_failed = 0
-    by_ts: dict[datetime, list[int]] = {}
-    for series in metrics:
-        if series.service != svc:
-            continue
-        is_error = int(series.labels.get("http.response.status_code", "200")) >= 500
-        for sample in series.samples:
-            val = round(sample.value)
-            bucket = sample.timestamp.replace(second=0, microsecond=0)
-            entry = by_ts.setdefault(bucket, [0, 0])
-            entry[0] += val
-            total_eligible += val
-            if is_error:
-                entry[1] += val
-                total_failed += val
-
-    if total_eligible == 0:
+    agg = _compute_metrics_slo_inputs(metrics, slo_config, now, rolling_window_requests)
+    if agg is None:
         return evaluate_from_requests((), slo_config, on_edge_path=True, now=now)
 
-    slices = [
-        WindowSlice(
-            start=ts,
-            end=ts + timedelta(minutes=1),
-            eligible=counts[0],
-            failed=counts[1],
-        )
-        for ts, counts in sorted(by_ts.items())
-    ]
-    ladder = evaluate_burn_ladder(slices, slo_config, now)
-    success = total_eligible - total_failed
-    edge_sli = Decimal(success) / Decimal(total_eligible)
-    err_rate = Decimal(total_failed) / Decimal(total_eligible)
-    low_traffic = total_eligible < slo_config.low_traffic_min_requests
-
-    slo_result = SLOResult(
-        service=svc,
-        numerator_success=success,
-        denominator_eligible=total_eligible,
-        raw_total=total_eligible,
-        sli_value=edge_sli,
-        error_budget_remaining=Decimal("1"),
-        error_budget_consumed=Decimal("0"),
-        excluded_counts={},
-        counterfactual_sli={},
-        tier_evaluations=ladder.tier_evaluations,
-        coverage=ladder.coverage_by_tier.get(1, Decimal("0")),
-        low_traffic_triggered=low_traffic,
-        evaluated_at=now,
-        config_version=slo_config.version,
-    )
+    raw_total, raw_failed, total_eligible, total_failed, _excl, ladder, slo_result = agg
+    raw_err_rate = Decimal(raw_failed) / Decimal(raw_total) if raw_total > 0 else Decimal("0")
+    eligible_err_rate = Decimal(total_failed) / Decimal(total_eligible)
     return ObserveStageOutput(
         service=svc,
         on_edge_path=True,
-        edge_sli=edge_sli,
-        raw_error_rate=err_rate,
-        eligible_error_rate=err_rate,
+        edge_sli=slo_result.sli_value,
+        raw_error_rate=raw_err_rate,
+        eligible_error_rate=eligible_err_rate,
         sli_unknown=False,
-        low_traffic_triggered=low_traffic,
+        low_traffic_triggered=slo_result.low_traffic_triggered,
         slo_result=slo_result,
         exclusions=None,
         burn_ladder=ladder,
         latency_p99_by_route={},
         latency_sli=None,
         per_merchant_sli={},
-        no_data_gap_alert=False,
+        no_data_gap_alert=no_data_gap_alert,
+        resets_detected=resets_detected,
     )
 
 
@@ -401,4 +262,18 @@ def evaluate_observe_stage(
             now=clock_now,
             assume_clean_prior_rps=assume_clean_prior_rps,
         )
-    return evaluate_from_metrics(metrics, slo_config, on_edge_path=on_edge, now=clock_now)
+    counter_pts = counter_points_from_metrics(metrics)
+    resets = 0
+    gap_alert = False
+    if len(counter_pts) >= 2:
+        c72 = evaluate_72h_counters(counter_pts)
+        resets = c72.resets_detected
+        gap_alert = c72.no_data_gap_alert
+    return evaluate_from_metrics(
+        metrics,
+        slo_config,
+        on_edge_path=on_edge,
+        now=clock_now,
+        resets_detected=resets,
+        no_data_gap_alert=gap_alert,
+    )

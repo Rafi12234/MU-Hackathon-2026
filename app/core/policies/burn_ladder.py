@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 from app.core.domain.enums import BudgetingStrategy, Severity
+from app.core.domain.errors import InvalidInputError
 from app.core.domain.models import BurnTierConfig, SLOConfig, TierEvaluation
 
 DEFAULT_BURN_TIERS: tuple[BurnTierConfig, ...] = (
@@ -189,8 +190,17 @@ def evaluate_burn_ladder(
     )
 
 
+def _validate_slo_config(slo_config: SLOConfig) -> None:
+    if not (Decimal("0") < slo_config.objective < Decimal("1")):
+        raise InvalidInputError(
+            "SLO objective must be strictly between 0 and 1",
+            detail=f"Got objective={slo_config.objective} for service={slo_config.service}",
+        )
+
+
 def export_openslo_yaml(slo_config: SLOConfig) -> str:
     """Export SLOConfig as a validated OpenSLO v1 YAML document."""
+    _validate_slo_config(slo_config)
     pct = (slo_config.objective * Decimal("100")).normalize()
     method = (
         "Occurrences"
@@ -217,6 +227,7 @@ def export_openslo_yaml(slo_config: SLOConfig) -> str:
 
 def export_prometheus_rules_yaml(slo_config: SLOConfig) -> str:
     """Export 4-tier multi-window burn-rate Prometheus alerting rules YAML."""
+    _validate_slo_config(slo_config)
     tiers = slo_config.burn_tiers or DEFAULT_BURN_TIERS
     allowed = Decimal("1") - slo_config.objective
     lines = [

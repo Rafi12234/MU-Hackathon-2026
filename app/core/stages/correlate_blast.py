@@ -11,6 +11,7 @@ from app.core.domain.enums import Severity
 from app.core.domain.models import (
     Attribution,
     BlastRadius,
+    MetricSeries,
     RequestObservation,
     ServiceNode,
     SLOResult,
@@ -227,6 +228,7 @@ def compute_blast_radius(
     slo_result: SLOResult | None,
     requests: Sequence[RequestObservation],
     *,
+    metrics: Sequence[MetricSeries] = (),
     pod_statuses: Sequence[PodStatus] = (),
     attributed_cause: Attribution | None = None,
     slow_routes: Sequence[str] = (),
@@ -235,7 +237,23 @@ def compute_blast_radius(
     """Compute full BlastRadius and explainable Severity for an incident."""
     node = resolve_exact_service(root_service, topology)
     affected_services = traverse_impacted_services(root_service, topology)
-    amp = compute_retry_amplification(requests)
+    metric_total = sum(
+        round(s.value)
+        for m in metrics
+        if "upstream_rq_total" in m.metric_name
+        for s in m.samples
+    )
+    metric_retry = sum(
+        round(s.value)
+        for m in metrics
+        if "upstream_rq_retry" in m.metric_name
+        for s in m.samples
+    )
+    amp = compute_retry_amplification(
+        requests,
+        upstream_rq_total=metric_total,
+        upstream_rq_retry=metric_retry,
+    )
 
     affected_routes = tuple(
         sorted({r.route for r in requests if r.status_code >= 500 or r.route in slow_routes})
