@@ -48,3 +48,4 @@ Implement the `Reasoning` port with 3 swappable adapters (`gemini`, `rules`, `fa
 - 5 external guardrails & `sanitize_for_purpose`: `B05`
 - Calibration metrics & correction reuse: `B11`
 - Live `/agent/control` & `/replay` wiring: `B14`
+- P1 bounded AI parameter-tuning synthesis for non-dev errors gated by `E01` Digital Twin (`Q-011`): `B15` (off by default during P0 `A–R`; `B08` stays strictly P0-scoped and must not fabricate config diffs for Scenario L)

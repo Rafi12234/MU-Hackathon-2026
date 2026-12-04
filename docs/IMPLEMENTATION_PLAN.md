@@ -59,7 +59,7 @@
 | [ ] | B11 | R14 Learning, calibration metrics, correction reuse & post-incident review generator | P0 | B02, B08 | none | 60m | Lane B | | `docs/plan/backend/B11-learning-calibration-reviews.md` |
 | [ ] | B12 | R13 Self-observability OTel instrumentation, own SLO, dead-man's switch & 3 firing/clearing alerts | P0 | B06, B07, B10 | none | 75m | Lane C | | `docs/plan/backend/B12-self-observability-alerts.md` |
 | [ ] | B14 | Composition root live adapter swap, `POST /replay` + `POST /agent/control` & E2E backend wiring | P0 | B08, B10, B11, B12 | none | 60m | Lane B | | `docs/plan/backend/B14-composition-root-replay-control.md` |
-| [ ] | B15 | P1 Extensions `E01` (SimPy Digital Twin) & `E02` (Checkpoints + Progressive Remediation) | P1 | B10, B14 | none | 90m | Lane A | | `docs/plan/backend/B15-ext-e01-twin-e02-checkpoints.md` |
+| [ ] | B15 | P1 Extensions `E01` (SimPy Digital Twin + bounded AI parameter-synthesis gating, `Q-011`) & `E02` (Checkpoints + Progressive Remediation) | P1 | B10, B14 | none | 90m | Lane A | | `docs/plan/backend/B15-ext-e01-twin-e02-checkpoints.md` |
 | [ ] | B16 | P1 Extensions `E03` (Tabular Q-Learning RL) & `E04` (Flower Federated Learning 3-client FedAvg) | P1 | B11, B15 | none | 90m | Lane B | | `docs/plan/backend/B16-ext-e03-rl-e04-federation.md` |
 | [ ] | B17 | P1 Extension `E05` (Besu 4-validator QBFT, `AuditAnchor`, `ApprovalReceipt`, `ModelRegistry` & DLP verify) | P1 | B02, B05, B14 | none | 90m | Lane C | | `docs/plan/backend/B17-ext-e05-blockchain-privacy.md` |
 | [ ] | B18 | P2 Optional Telegram notify-only adapter (`TG01–TG12`, built ONLY after `G5` & `E01–E05` verified) | P2 | B14, T02, T03 | none | 75m | Lane C | | `docs/plan/backend/B18-p2-telegram-notifier.md` |
@@ -104,3 +104,4 @@
 | Timestamp (UTC+6) | Chunk / Actor | Deviation & Justification |
 | --- | --- | --- |
 | 2026-12-04 16:00 | Lead Planner | Consolidated Master Plan's suggested 5-person split into 4 parallel builder lanes (`Q-001`) + independent tester verification on `dev`. |
+| 2026-12-04 19:30 | B15 / @aditya | Added `Q-011` bounded P1 fallback under `B15` (`extensions.twin.ai_parameter_synthesis`, default `false`): for non-dev failures where rollback/predefined actions do not apply, AI may propose R16-validated numeric tuning only on SimPy Twin-modeled knobs (`PASS` -> mandatory human approval even at `L3`; `RISK`/`INCONCLUSIVE` -> escalate to human dev). Requires small P1 follow-up tweaks to already-merged `B04` (`decide.py` skip `roll_back` when `change_event` empty; `safety_chain.py` enforce approval on `ai_synthesized` at `L3`), `B05` (`guardrails.py` allow read-only `simulate_plan` when `E01` enabled), and `config/extensions.yaml` when `B15` is built; zero P0 or `DB_SCHEMA.md` changes. |
