@@ -48,13 +48,13 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [ ] | B01 | Pure SLI/SLO engine, 4-tier burn-rate ladder, exclusions, counterfactuals & R8 72h evaluator | P0 | S01 | S02 | 90m | Lane A | | `docs/plan/backend/B01-sli-slo-engine.md` |
 | [ ] | B02 | PostgreSQL connection, Alembic migrations, AuditStore, repositories, outbox & AES-256-GCM helper | P0 | S01, H01 | none | 90m | Lane A | | `docs/plan/backend/B02-postgres-audit-outbox.md` |
-| [ ] | B03 | Pure blast-radius traversal, retry amplification & severity engine (`R3`) | P0 | S01 | none | 60m | Lane A | | `docs/plan/backend/B03-blast-radius-severity-engine.md` |
+| [~] | B03 | Pure blast-radius traversal, retry amplification & severity engine (`R3`) | P0 | S01 | none | 60m | Lane A | @rohan | `docs/plan/backend/B03-blast-radius-severity-engine.md` |
 | [x] | B04 | Safety Chain of Responsibility, recovery ladder, Saga orchestrator & §9 State Machine (`R4`, `R11`, `R12`) | P0 | S01 | none | 90m | Lane A | @rohan | `docs/plan/backend/B04-safety-chain-ladder-state-machine.md` |
 | [ ] | B05 | R16 5 external guardrails (Input/Tool/Output/Policy/Budget) & E05-A `sanitize_for_purpose` boundary | P0 | S01 | none | 75m | Lane B | | `docs/plan/backend/B05-guardrails-privacy-boundary.md` |
 | [ ] | B06 | FastAPI driving adapter: mandated GET/PATCH routes, RBAC, 5-step validator, health probes & HAProxy (`R17`) | P0 | B01, B02, B03 | none | 90m | Lane C | | `docs/plan/backend/B06-fastapi-api-rbac-haproxy.md` |
 | [x] | B07 | Real OpenTelemetry Collector contrib, Prometheus, Loki, Tempo & live query adapters (`R7`, `R9`) | P0 | S00 | S01 | 90m | Lane C | @rohan | `docs/plan/backend/B07-otel-collector-telemetry-stack.md` |
 | [ ] | B08 | R2/R10/R15 Reasoning adapters (Gemini, deterministic rules, `llm-faults.json`) & bounded agent loop | P0 | S01, B05 | S02 | 90m | Lane B | | `docs/plan/backend/B08-reasoning-adapters-bounded-agent.md` |
-| [~] | B09 | 4-source `ChangeEvent` adapters & local Git/PR/CI/sync-controller remediation Saga adapters (`R10`, `R11`) | P0 | B04, B07 | none | 90m | Lane C | @rohan | `docs/plan/backend/B09-change-sources-and-git-saga-adapters.md` |
+| [ ] | B09 | 4-source `ChangeEvent` adapters & local Git/PR/CI/sync-controller remediation Saga adapters (`R10`, `R11`) | P0 | B04, B07 | none | 90m | Lane C | | `docs/plan/backend/B09-change-sources-and-git-saga-adapters.md` |
 | [ ] | B10 | Standalone durable Worker process, Action/Approval/Verification/Closure APIs & idempotency (`R5`, `R6`, `R12`, `R17`) | P0 | B02, B04, B06, B09 | none | 90m | Lane A | | `docs/plan/backend/B10-worker-actions-verification-closure.md` |
 | [ ] | B11 | R14 Learning, calibration metrics, correction reuse & post-incident review generator | P0 | B02, B08 | none | 60m | Lane B | | `docs/plan/backend/B11-learning-calibration-reviews.md` |
 | [ ] | B12 | R13 Self-observability OTel instrumentation, own SLO, dead-man's switch & 3 firing/clearing alerts | P0 | B06, B07, B10 | none | 75m | Lane C | | `docs/plan/backend/B12-self-observability-alerts.md` |
