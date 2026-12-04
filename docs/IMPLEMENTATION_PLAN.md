@@ -39,7 +39,7 @@
 | Status | ID | Title | Pri | Needs | Contract | Est | Lane | Owner | Chunk file |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [x] | S00 | Repo bootstrap, pyproject/pnpm, CI workflows, Compose skeleton & architecture boundary test | P0 | none | none | 45m | Lane C | @rohan | `docs/plan/shared/S00-bootstrap-ci-compose.md` |
-| [ ] | S01 | Pure domain models, 10 mandatory hexagonal ports, error/validation types & shared TS contracts | P0 | S00 | none | 60m | Lane A | | `docs/plan/shared/S01-domain-contracts-ports.md` |
+| [~] | S01 | Pure domain models, 10 mandatory hexagonal ports, error/validation types & shared TS contracts | P0 | S00 | none | 60m | Lane A | @rohan | `docs/plan/shared/S01-domain-contracts-ports.md` |
 | [ ] | S02 | Official fixtures downloader (`Q-004`), compact/corrected/advanced parser & schema validator | P0 | S00 | S01 | 60m | Lane B | | `docs/plan/shared/S02-fixtures-loader-validator.md` |
 
 ## 4. Backend & Infrastructure Chunks
