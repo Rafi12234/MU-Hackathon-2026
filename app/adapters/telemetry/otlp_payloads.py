@@ -112,6 +112,36 @@ def build_otlp_log_payload(log: LogLine) -> dict[str, Any]:
     }
 
 
+_SPAN_KIND_MAP: dict[str, str] = {
+    "UNSPECIFIED": "SPAN_KIND_UNSPECIFIED",
+    "INTERNAL": "SPAN_KIND_INTERNAL",
+    "SERVER": "SPAN_KIND_SERVER",
+    "CLIENT": "SPAN_KIND_CLIENT",
+    "PRODUCER": "SPAN_KIND_PRODUCER",
+    "CONSUMER": "SPAN_KIND_CONSUMER",
+}
+
+_STATUS_CODE_MAP: dict[str, str] = {
+    "UNSET": "STATUS_CODE_UNSET",
+    "OK": "STATUS_CODE_OK",
+    "ERROR": "STATUS_CODE_ERROR",
+}
+
+
+def _otlp_span_kind(kind: str) -> str:
+    upper = kind.upper()
+    if upper.startswith("SPAN_KIND_"):
+        return upper
+    return _SPAN_KIND_MAP.get(upper, "SPAN_KIND_UNSPECIFIED")
+
+
+def _otlp_status_code(status_code: str) -> str:
+    upper = status_code.upper()
+    if upper.startswith("STATUS_CODE_"):
+        return upper
+    return _STATUS_CODE_MAP.get(upper, "STATUS_CODE_UNSET")
+
+
 def build_otlp_trace_payload(span: TraceSpan) -> dict[str, Any]:
     """Convert a TraceSpan into standard OTLP/HTTP JSON ExportTraceServiceRequest."""
     start_ns = int(span.start_time.timestamp() * 1_000_000_000)
@@ -123,11 +153,11 @@ def build_otlp_trace_payload(span: TraceSpan) -> dict[str, Any]:
         "traceId": span.trace_id,
         "spanId": span.span_id,
         "name": span.operation,
-        "kind": span.kind,
+        "kind": _otlp_span_kind(span.kind),
         "startTimeUnixNano": str(start_ns),
         "endTimeUnixNano": str(end_ns),
         "attributes": _kv_attributes(attrs),
-        "status": {"code": span.status_code},
+        "status": {"code": _otlp_status_code(span.status_code)},
     }
     if span.parent_span_id:
         otlp_span["parentSpanId"] = span.parent_span_id

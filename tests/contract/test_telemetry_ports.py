@@ -376,3 +376,97 @@ async def test_otel_replayer_dedup_faults_and_90s_outage() -> None:
         collector_up = True
         flushed = await replayer.flush_spool()
         assert flushed == 2
+
+
+def test_otlp_trace_payload_uses_protojson_enums() -> None:
+    """OTLP/HTTP JSON trace payloads must use ProtoJSON enum names for Collector compat."""
+    from app.adapters.telemetry.otlp_payloads import build_otlp_trace_payload
+
+    t0 = datetime(2026, 12, 3, 20, 0, tzinfo=UTC)
+    span = TraceSpan(
+        trace_id="0123456789abcdef0123456789abcdef",
+        span_id="0123456789abcdef",
+        parent_span_id=None,
+        service="checkout",
+        operation="POST /checkout",
+        kind="SERVER",
+        status_code="ERROR",
+        http_status=503,
+        start_time=t0,
+        duration_ms=50.0,
+    )
+    payload = build_otlp_trace_payload(span)
+    otlp_span = payload["resourceSpans"][0]["scopeSpans"][0]["spans"][0]
+    assert otlp_span["kind"] == "SPAN_KIND_SERVER"
+    assert otlp_span["status"]["code"] == "STATUS_CODE_ERROR"
+
+
+def test_tempo_adapter_parses_live_search_and_batches_formats() -> None:
+    """TempoTraceAdapter must parse both /api/search and /api/traces/{id} live responses."""
+    search_payload = {
+        "traces": [
+            {
+                "traceID": "123456789abcdef0123456789abcdef",
+                "rootServiceName": "checkout",
+                "rootTraceName": "POST /checkout",
+                "startTimeUnixNano": "1796391083107787008",
+                "durationMs": 125,
+                "spanSet": {
+                    "spans": [
+                        {
+                            "spanID": "0123456789abcdef",
+                            "startTimeUnixNano": "1796391083107787008",
+                            "durationNanos": "125000000",
+                            "attributes": [
+                                {"key": "service.name", "value": {"stringValue": "checkout"}},
+                                {
+                                    "key": "http.response.status_code",
+                                    "value": {"stringValue": "503"},
+                                },
+                            ],
+                        }
+                    ]
+                },
+            }
+        ]
+    }
+    search_spans = TempoTraceAdapter._parse_spans(search_payload, "checkout")
+    assert len(search_spans) == 1
+    assert search_spans[0].service == "checkout"
+    assert search_spans[0].http_status == 503
+    assert search_spans[0].status_code == "ERROR"
+
+    batches_payload = {
+        "batches": [
+            {
+                "resource": {
+                    "attributes": [{"key": "service.name", "value": {"stringValue": "checkout"}}]
+                },
+                "scopeSpans": [
+                    {
+                        "spans": [
+                            {
+                                "traceId": "0123456789abcdef0123456789abcdef",
+                                "spanId": "0123456789abcdef",
+                                "name": "POST /checkout",
+                                "kind": "SPAN_KIND_SERVER",
+                                "startTimeUnixNano": "1796391083107787008",
+                                "endTimeUnixNano": "1796391083232787008",
+                                "attributes": [
+                                    {
+                                        "key": "http.response.status_code",
+                                        "value": {"stringValue": "503"},
+                                    }
+                                ],
+                                "status": {"code": "STATUS_CODE_ERROR"},
+                            }
+                        ]
+                    }
+                ],
+            }
+        ]
+    }
+    batch_spans = TempoTraceAdapter._parse_spans(batches_payload, "checkout")
+    assert len(batch_spans) == 1
+    assert batch_spans[0].operation == "POST /checkout"
+    assert batch_spans[0].http_status == 503
