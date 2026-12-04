@@ -80,7 +80,7 @@
 
 | Status | ID | Title | Pri | Needs | Contract | Est | Lane | Owner | Chunk file |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [ ] | T01 | Spec test suite (pending markers for unbuilt features): mandated §11–§12 API, validation order & `A–H` fixtures | P0 | S00 | S01, S02 | 75m | Lane B | | `docs/plan/testing/T01-spec-tests-mandated-api-and-scenarios.md` |
+| [~] | T01 | Spec test suite (pending markers for unbuilt features): mandated §11–§12 API, validation order & `A–H` fixtures | P0 | S00 | S01, S02 | 75m | Lane B | @rohan | `docs/plan/testing/T01-spec-tests-mandated-api-and-scenarios.md` |
 | [ ] | T02 | Full `A–R` + §17 errata + advanced variants + §19 port-contract & event-replay verification suite | P0 | B14, F06, T01 | none | 90m | Lane A | | `docs/plan/testing/T02-scenarios-a-to-r-and-variants.md` |
 | [ ] | T03 | Mandatory §19 Chaos & HA Failover suite (kill API replica, Worker, OTel Collector, LLM mid-incident) | P0 | B12, B14 | none | 75m | Lane C | | `docs/plan/testing/T03-chaos-and-ha-failover.md` |
 | [ ] | T04 | `X01–X07` P1 extension integration proofs & `TG01–TG12` P2 tests (if B18 built) | P1 | B15, B16, B17, T02 | none | 60m | Lane B | | `docs/plan/testing/T04-extension-integration-suite.md` |
